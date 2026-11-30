@@ -1,0 +1,51 @@
+cache: data
+output: outputs/demo
+seed: 0
+max_candidates: 5
+max_probes: 50
+download_gib: 5
+preferred_episode_uri: gs://gresearch/robotics/droid_raw/1.0.1/IRIS/success/2023-06-05/Mon_Jun__5_14:39:50_2023
+max_frames: 26
+stride: 4
+min_frames: 10
+max_receive_skew_ms: 50
+voxel_size: 0.005
+max_points: 1000000
+pixel_stride: 2
+device: cpu
+stereo_backend: sgbm
+threads: 4
+roi: [0.20, -0.55, -0.12, 0.85, 0.35, 0.16]
+mask_rows: [0.0, 0.73]
+holdout_every: 5
+splat_px: 1
+min_overlap_pixels: 150
+min_pair_points: 60
+visibility_tolerance_m: 0.05
+pose_warning_mm: 20
+pose_warning_deg: 5
+reference: true
+reference_role: ext1
+stereo:
+  size: [640, 360]
+  min_depth_m: 0.15
+  max_depth_m: 2.5
+  block_size: 5
+  uniqueness: 7
+  speckle_window: 70
+  speckle_range: 2
+  lr_consistency_px: 1.5
+preview_depth_m: [0.15, 0.85]
+reviewed_windows:
+  IRIS+7dfa2da3+2023-06-05-14h-39m-50s:
+    start: 16
+    end: 58
+    stride: 2
+    roi: [0.22, -0.44, -0.10, 0.76, 0.18, 0.10]
+    notes: Open gripper, pre-contact approach to stationary object on white tabletop. Reviewed wrist RGB. Bottom 27% masked to suppress gripper.
+  CLVR+236539bc+2023-08-06-19h-10m-50s:
+    start: 32
+    end: 120
+    stride: 4
+    roi: [0.20, -0.55, -0.12, 0.85, 0.35, 0.16]
+    notes: Open gripper approaching a stationary cup before grasp. Reviewed wrist RGB. Bottom 27% masked to suppress gripper.
