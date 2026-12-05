@@ -1,7 +1,16 @@
+# Environments and caches
 .venv/
 __pycache__/
 .pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Large or generated data (also matches baseline/data, baseline/outputs, baseline/external)
 data/
 outputs/
 external/
-*.egg-info/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store

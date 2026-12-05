@@ -1,0 +1,55 @@
+# IA3R first experiment: CLVR pre-grasp approach, uniform vs ROI-adaptive maps at a matched point budget.
+# All lengths are meters in the robot base frame (panda_link0). See PLAN.md §5.
+
+# Baseline run directory with frames/*.npz, camera_poses.npz, frame_selection.csv and calibration.json.
+# Produced by scripts/prepare_frames.sh (native 1280x720). The baseline appends _01, _02, ... if the
+# directory already exists. Point this at the run you want.
+frames_run: outputs/frames/clvr_native
+# Raw episode, only needed to find the gripper-close observation for the path ROI.
+episode_dir: baseline/data/episodes/CLVR/success/2023-08-06/Sun_Aug__6_19:10:50_2023
+output: outputs/ia3r/clvr
+
+# Observation masks shared by every map and by the evaluation. Same rules as 11/30.
+masks:
+  workspace_m: [0.20, -0.55, -0.12, 0.85, 0.35, 0.16]  # tabletop AABB [xmin ymin zmin xmax ymax zmax]
+  mask_rows: [0.0, 0.73]                               # keep image rows in [0, 0.73) to suppress the gripper
+  pixel_stride: 1                                       # back-project every valid pixel (no subsampling)
+
+# Map A sets the point budget. Adaptive maps B-D match it within ±tolerance.
+budget:
+  reference_voxel_m: 0.005
+  tolerance: 0.05
+
+adaptive:
+  # One inner voxel size is shared by all adaptive maps: the first candidate for which every adaptive
+  # method reaches the budget with outer <= max_outer_voxel_m. Fixed before held-out evaluation.
+  inner_voxel_candidates_m: [0.0025, 0.003, 0.0035, 0.004, 0.0045]
+  max_outer_voxel_m: 0.02
+
+roi:
+  # B · manual 3D box around the cup and the approach space. Pick it from `ia3r roi-preview`.
+  manual_box_m: null  # e.g. [0.45, -0.20, -0.12, 0.65, 0.00, 0.10]
+  # C · tube around the executed TCP path (offline oracle). D · the same tube shifted sideways.
+  path:
+    tcp_offset_m: [0.0, 0.0, 0.16]  # panda_link8 -> fingertip center, approx. Robotiq 2F-85. Verify in preview
+    start_observation: null         # null -> first fusion observation
+    end_observation: null           # null -> first gripper-close observation after start (needs episode_dir)
+    gripper_close_delta: 0.025      # same gripper-change threshold as the baseline window heuristic
+    min_step_m: 0.005               # drop path samples closer than this
+    gripper_width_m: 0.085          # Robotiq 2F-85 max opening
+    margin_m: 0.02                  # tube radius = width / 2 + margin
+    shift_m: 0.12                   # D: lateral offset, perpendicular to the approach in the xy plane
+  # Evaluation ROI, fixed for all methods: "manual", "path" or an explicit box [xmin ... zmax].
+  evaluation: manual
+
+evaluation:
+  pixel_stride: 2  # evaluate held-out frames on every 2nd pixel (640x360 grid from native input)
+  splat_px: 1      # z-buffer splat radius on the evaluation grid; nearest depth wins
+  min_pixels: 50   # a held-out frame contributes ROI errors only with at least this many covered pixels
+  baseline_check_min_pixels: 150
+
+# A uniform, B manual box, C executed-path tube, D shifted-path tube.
+methods: [uniform, manual, path, shifted_path]
+
+memory:
+  conditions: [single_raw, fusion_raw, fusion_uniform, fusion_manual_roi]

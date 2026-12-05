@@ -1,0 +1,11 @@
+# Sanity check: rebuild the 11/30 uniform 5 mm FK map from the archived 640x360 baseline run and
+# re-evaluate it with the baseline rules. Expected (baseline/reports/EXPERIMENT_REPORT.md, CLVR fk):
+# 19,683 points, overlap 66.0%, held-out MAE 6.75 mm.
+#   uv run ia3r reproduce --config configs/clvr_reproduce_1130.yaml
+extends: clvr.yaml
+frames_run: baseline/outputs/clvr_final
+output: outputs/ia3r/clvr_reproduce_1130
+masks:
+  pixel_stride: 2     # 11/30 fused every 2nd pixel
+evaluation:
+  pixel_stride: 1     # 11/30 evaluated on the full 640x360 grid

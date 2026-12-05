@@ -1,72 +1,112 @@
-# DROID wrist-camera point cloud fusion
+# snu-vgi-IA3R · Interaction-Adaptive 3D Representation
 
-A CPU baseline for reconstructing static tabletop surfaces from public raw DROID episodes. It recovers wrist stereo depth, computes camera poses from the seven measured Franka joints and the recorded hand-eye calibration, then evaluates incremental point clouds on held-out observations.
+> Given a fixed number of stored 3D points, does putting more of them where the robot is about to move or make contact preserve that region's shape better?
 
-## Setup and run
+This repository holds the SNU-VGI experiments for this question on DROID wrist-camera data. [PLAN.md](PLAN.md) is the full plan (in Korean). The first step compares two kinds of map built from the same CLVR wrist RGB-D and FK poses:
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run from the project root. The bootstrap selects Python 3.12 and installs the locked environment into `.venv`. The core runs headlessly on CPU with OpenCV, NumPy, SciPy, h5py and Matplotlib.
+- a **uniform** voxel map;
+- **ROI-adaptive** maps with finer voxels inside a 3D region of interest and coarser voxels outside. Point counts are matched to the uniform map.
+
+The 11/30 measured-joint FK fusion pipeline lives in [`baseline/`](baseline/). It regenerates RGB-D frames and camera poses. The new `ia3r` package builds and evaluates the maps from those frames.
+
+## Layout
+
+```text
+PLAN.md                         research plan (SNU-VGI, 12/02)
+configs/clvr.yaml               IA3R experiment: masks, budget, ROIs, evaluation
+configs/clvr_reproduce_1130.yaml   sanity check against the archived 11/30 run
+configs/baseline_clvr_native.yaml  baseline settings for native 1280x720 frames
+scripts/bootstrap.sh            install the locked workspace
+scripts/prepare_frames.sh       baseline run → outputs/frames/clvr_native
+src/ia3r/                       frames · roi · sampling · evaluate · memory · experiment · figures · cli
+tests/                          synthetic end-to-end and unit tests
+docs/ARCHITECTURE.md            data flow and design decisions (PLAN.md §4)
+baseline/                       11/30 droid-fusion code, report, data cache and outputs
+```
+
+## Setup
+
+You need [uv](https://docs.astral.sh/uv/). The root is a uv workspace containing `ia3r` and the baseline `droid-fusion` package. One locked Python 3.12 environment serves both.
 
 ```bash
 bash scripts/bootstrap.sh
 uv run pytest -q
-bash scripts/run_experiment.sh
 ```
 
-The script starts with a reviewed IRIS episode. Auto discovery also checks episode directories immediately under `data/local/` and can probe the public raw release by lab, date and episode if the preferred source fails. The default cap is 5 GiB across all attempted downloads, with up to five candidates and 50 GCS listing calls. Files are sized before download. The script accepts the same override flags as the CLI. Each rerun takes a new output directory suffix if its requested path exists and reuses matching input and RGB-D caches.
+`baseline/data/` (DROID episode cache), `baseline/external/` (pinned upstream checkouts) and `baseline/outputs/` (11/30 runs) are not tracked by git.
 
-## Reproduce the measured runs
+## First-step workflow
+
+All `ia3r` commands default to `--config configs/clvr.yaml`. Each one writes a new directory `outputs/ia3r/clvr/<command>[_NN]`. That directory contains the outputs plus `config.resolved.yaml` and `run_manifest.json`.
+
+1. **Reproduce 11/30.** This rebuilds the uniform 5 mm FK map from the archived 640×360 frames and evaluates it with the baseline rules. The expected result is 19,683 points, 66.0% overlap and 6.75 mm MAE. Tiny differences can come from voxelizing float32 coordinates.
+
+   ```bash
+   uv run ia3r reproduce --config configs/clvr_reproduce_1130.yaml
+   ```
+
+2. **Native-resolution frames.** This reruns the baseline with 1280×720 stereo on the same 32–120 / stride 4 window and the same 19/4 split, using the cached episode in `baseline/data`.
+
+   ```bash
+   bash scripts/prepare_frames.sh            # → outputs/frames/clvr_native
+   ```
+
+3. **Choose the manual ROI (B) and check the approach path (C).** The command writes top and side views of the fused cloud with the executed TCP path, the shifted path and the manual box. Put the cup-plus-approach box in `roi.manual_box_m`, or try one first with `--manual-box XMIN YMIN ZMIN XMAX YMAX ZMAX`. Check that `roi.path.tcp_offset_m` puts the path end at the cup.
+
+   ```bash
+   uv run ia3r roi-preview
+   ```
+
+4. **Memory table (PLAN.md §3).** Each condition runs in a fresh process: one frame raw, all fusion frames raw, uniform 5 mm, and manual-ROI adaptive. The command reports resolution, dtype, valid points before and after masking, final points, map MiB and peak RSS. It also writes the theoretical table.
+
+   ```bash
+   uv run ia3r memory
+   ```
+
+5. **Comparison (PLAN.md §5).** This builds maps A–D at the uniform map's point budget and evaluates all of them on the same held-out views and the same fixed evaluation ROI. It writes the results table and the comparison figure.
+
+   ```bash
+   uv run ia3r compare
+   ```
+
+The minimum deliverable for the meeting is A ↔ B. To run only those two, set `methods: [uniform, manual]`.
+
+## Method summary
+
+| Item | Rule |
+| --- | --- |
+| Input | Baseline `frames/*.npz`: rectified left RGB, metric axial depth (m, NaN = invalid), K. `camera_poses.npz` supplies `T_B_C = FK(q) @ T_E_C`. `frame_selection.csv` supplies the fusion and held-out split. |
+| Masks | Valid depth, rows in `[0, 0.73)` of the image, and the 11/30 tabletop AABB in the base frame. The same masks apply to every map and to the evaluation. Pixels are back-projected at `masks.pixel_stride` (default 1). |
+| A · uniform | 5 mm voxels on a grid anchored at the base origin. Each voxel stores the mean XYZ and RGB of its points. Its point count is the budget. |
+| B · manual | A base-frame box around the cup and the approach space, chosen from the accumulated fusion cloud. |
+| C · path | A tube around the executed TCP path (`panda_link8` + `tcp_offset_m`) from the first fusion observation to the first gripper change. Radius = gripper width / 2 + margin. This path is the **offline oracle** (the executed future trajectory) and is labeled as such. |
+| D · shifted path | C translated sideways by `shift_m`, perpendicular to the approach in the xy plane. Same radius, same budget. |
+| Budget | Each point goes to exactly one side of its map's ROI: inside (inner voxel) or outside (outer voxel). All adaptive maps share one inner voxel: the first candidate in `inner_voxel_candidates_m` for which every map reaches the budget within ±5% with outer voxel ≤ `max_outer_voxel_m`. The outer voxel is found by bisection. A map that misses the budget is reported, not dropped. |
+| Evaluation | Each map is reprojected into every held-out view with the same K, FK pose, z-buffer (nearest depth wins) and splat. The evaluation ROI is fixed for all methods (`roi.evaluation`, default the manual box). Metrics: ROI coverage, ROI MAE, MAE on pixels covered by every map (common pixels), outside-ROI coverage, points, map bytes and peak RSS. A whole-workspace check with the 11/30 rule is reported alongside. |
+
+The units are meters throughout. `T_A_B` maps coordinates from frame B into frame A. The base frame is `panda_link0`.
+
+## Outputs
+
+| Command | Files |
+| --- | --- |
+| `compare` | `results.md` (PLAN §5.4 table), `results.json`/`.csv`, `per_frame.csv`, `fusion_frames.csv`, `clouds/{uniform,manual,path,shifted_path}.ply` (with a `roi` flag), `figures/comparison.png` |
+| `memory` | `memory.md` (PLAN §3 tables), `results.json`/`.csv`, `per_frame.csv` |
+| `roi-preview` | `figures/roi_preview.png`, `roi_preview.json`, `clouds/fusion_uniform.ply` |
+| `reproduce` | `reproduce.json` (reproduced vs archived), `per_frame.csv` |
+
+## Known limitations and checks before reporting
+
+- `roi.path.tcp_offset_m` approximates the Robotiq 2F-85 fingertip offset. Check it in `roi-preview` before trusting C and D.
+- The peak RSS from `ia3r memory` covers map building from cached frames. Decoding and stereo depth run in the baseline, whose peak RSS comes from `runtime.json` and appears in `memory.md`.
+- The stereo parameters were tuned at 640×360. The native run keeps them unchanged, so look at the valid-pixel fraction in `frame_selection.csv`.
+- Held-out wrist reprojection measures observational consistency and representation quality. Task success (grasp, clearance) and absolute shape error need follow-up evaluation (PLAN.md §5.4).
+
+## Development
 
 ```bash
-bash scripts/run_experiment.sh --output outputs/iris_final
-
-uv run droid-fusion run --config configs/default.yaml \
-  --episode-uri gs://gresearch/robotics/droid_raw/1.0.1/IRIS/success/2023-06-05/Mon_Jun__5_14:39:50_2023 \
-  --output outputs/iris_from_uri
-
-uv run droid-fusion run --config configs/default.yaml \
-  --episode-uri gs://gresearch/robotics/droid_raw/1.0.1/CLVR/success/2023-08-06/Sun_Aug__6_19:10:50_2023 \
-  --start-frame 32 --end-frame 120 --stride 4 --output outputs/clvr_final
-
-uv run droid-fusion run --config configs/default.yaml --auto --output outputs/demo
+uv run ruff check          # lint (ia3r and tests; baseline is excluded)
+uv run pytest -q           # ia3r tests + baseline tests
 ```
 
-After a run has populated the cache, inspect the resolved HDF5 schema, serial roles and local video mapping or rerun from the local directory.
-
-```bash
-episode='data/episodes/IRIS/success/2023-06-05/Mon_Jun__5_14:39:50_2023'
-
-uv run droid-fusion inspect --config configs/default.yaml --episode-dir "$episode" \
-  --output data/iris_schema.json
-
-uv run droid-fusion run --config configs/default.yaml --episode-dir "$episode" \
-  --voxel-size 0.01 --no-reference --output outputs/iris_10mm
-
-uv run droid-fusion run --help
-uv run python -m json.tool outputs/iris_final/metrics.json
-```
-
-A local episode needs one metadata JSON, `trajectory.h5`, the wrist SVO and the matching stereo MP4 or left mono MP4 in the native `recordings/` layout. The serial-specific `SN<serial>.conf` can be kept in the episode root or passed as `--calibration`. A missing factory file is retrieved from Stereolabs. For a cache-only run, keep the factory file alongside the local episode and set `--download-cap-gib 0 --no-reference`. Pass `--reference-role ext2` to use the second exterior camera. Setting `--end-frame` includes that observation index.
-
-The first 16 video indices include the optical calibration and validation frames, so the default window starts after their mapped observations. See `configs/default.yaml` for the reviewed windows, masks, stereo and gate settings. For other episodes, set `--start-frame`, `--end-frame`, `--stride`, `--max-frames`, and `--roi XMIN YMIN ZMIN XMAX YMAX ZMAX` and review the saved RGB contact sheet for human or object motion. The CLI currently offers `--stereo-backend sgbm --device cpu`.
-
-## Geometry and evaluation
-
-- `T_A_B` maps coordinates from B into A. The base is `panda_link0` and the capture tip is `panda_link8`. The left optical axes are +x right, +y down, +z forward. A depth sample is axial Z in meters. The primary pose is `T_B_C = FK(q_measured) @ T_E_C`.
-- The MP4 path uses the side-by-side rectified export directly. It verifies optical rays against the matching unrectified SVO using serial-specific factory calibration, then checks epipolar residuals on reserved frames. The SVO fallback extracts H.265 from the observed SVO1 layout, rectifies raw views with OpenCV and accounts for the rotation between native and backend optical axes. The published MP4 provides the native optical-frame check.
-- Exact SVO image-received timestamps join the HDF5 observations. The measured joint state paired with each observation supplies FK. The pipeline records host-read skew and estimated capture timing, plus the separate robot-clock values. Capture-time pose error can remain.
-- StereoSGBM works at 640×360 per eye with left-right consistency. The baseline keeps missing depth invalid. The common tabletop ROI and fixed lower-image mask suppress most gripper points. Points at the mask boundary can remain.
-- A deterministic every-fifth-frame split excludes hold-out observations from every evaluated map. `single`, `no_motion`, `fk`, and `recorded_pose` share the selected inputs, voxel size, workspace bounds and evaluation poses. Each hold-out view uses a nearest-depth z-buffer with a one-pixel splat. Read the overlap denominator with the error because variants can cover different pixels. Held-out depth and pairwise distances measure consistency under the same calibration.
-- An exterior camera can supply a pseudo-reference. The evaluator gates both directions using observed ROI depth and reports mean and median directed distances, symmetric unsquared Chamfer, and 10 mm and 20 mm precision, recall and F1 when support is adequate. A reference that fails the minimum joint support has null metrics and a reason in `metrics.json`.
-
-## Open the outputs
-
-Open `clouds/fk.ply`, `clouds/no_motion.ply`, or `clouds/fk_frame_colors.ply` with File → Open in CloudCompare or another binary PLY viewer. Coordinates are in base-frame meters. The PLY `count` property stores the number of samples accumulated in each voxel. Start with `figures/fusion_comparison.png` and `figures/progressive_fusion.png` for a headless comparison.
-
-With CloudCompare installed on a graphical Linux workstation, use `CloudCompare outputs/iris_final/clouds/fk.ply`.
-
-- `run_manifest.json` records input paths, SHA-256, transfer sizes, tool versions and code hashes. `schema.json`, `calibration.json`, `camera_poses.npz`, and `pose_diagnostics.csv` describe the measured states and camera model.
-- `frame_selection.csv` records image and state indices, timestamps, retained points and the hold-out split. The `frames/` NPZs contain RGB, float32 metric depth, K and validity and ROI masks. These and the camera poses reproduce the per-view inputs.
-- `metrics.json`, `metrics.csv`, `per_frame_metrics.csv`, `pairwise_metrics.csv`, and `coverage.csv` contain the quantitative results. `runtime.json` and `logs/run.log` describe the run.
-- The stereo preview, RGB/depth/mask sheet, camera trajectories and fixed-view clouds are in `figures/`.
-
-The [experiment report](reports/EXPERIMENT_REPORT.md) contains the measured comparisons and limitations. The [sources](reports/SOURCES.md) document pinned upstream code, calibration and data provenance.
+CI (`.github/workflows/ci.yml`) runs both on every push.

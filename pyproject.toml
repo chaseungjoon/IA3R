@@ -1,19 +1,44 @@
 [project]
-name = "droid-fusion"
+name = "snu-vgi-ia3r"
 version = "0.1.0"
-description = "Measured-joint wrist stereo fusion for raw DROID"
+description = "Interaction-Adaptive 3D Representation: action-conditioned point budgets for DROID wrist maps"
+readme = "README.md"
 requires-python = ">=3.12,<3.13"
-dependencies = ["numpy>=2.1", "scipy>=1.14", "h5py>=3.12", "opencv-python-headless>=4.10,<5", "matplotlib>=3.9", "requests>=2.32", "PyYAML>=6.0"]
+dependencies = [
+    "droid-fusion",
+    "numpy>=2.1",
+    "scipy>=1.14",
+    "matplotlib>=3.9",
+    "PyYAML>=6.0",
+]
 
 [project.scripts]
-droid-fusion = "droid_fusion.cli:main"
+ia3r = "ia3r.cli:main"
+
+[tool.uv.workspace]
+members = ["baseline"]
+
+[tool.uv.sources]
+droid-fusion = { workspace = true }
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "ruff>=0.8"]
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+[tool.hatch.build.targets.wheel]
+packages = ["src/ia3r"]
+
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "baseline/tests"]
+addopts = "--import-mode=importlib"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["baseline"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
