@@ -9,7 +9,7 @@ from PIL import Image
 from ia3r import config as cfg
 from ia3r.experiment import compare, reproduce, roi_preview
 from ia3r.frames import FrameRun
-from ia3r.memory import run_all
+from ia3r.memory import decoder_size, run_all
 
 
 def test_reproduce_exact_geometry_has_near_zero_error(synthetic_run):
@@ -60,6 +60,15 @@ def test_memory_conditions_run_in_fresh_processes(synthetic_run):
     summary = json.loads((output / "results.json").read_text())
     assert summary["source"]["native"] is True
     assert "Peak RSS" in (output / "memory.md").read_text()
+
+
+def test_decoder_size_reads_legacy_text_input_from_manifest(synthetic_run):
+    run = Path(synthetic_run["frames_run"])
+    assert decoder_size(FrameRun(run)) == [80, 60]  # current dict format
+    (run / "calibration.json").write_text(json.dumps({"geometry": {"input": "unrectified SVO1"}}))
+    assert decoder_size(FrameRun(run)) is None
+    (run / "run_manifest.json").write_text(json.dumps({"config": {"stereo": {"size": [1280, 720]}}}))
+    assert decoder_size(FrameRun(run)) == [1280, 720]
 
 
 def test_roi_preview_writes_figure(synthetic_run):

@@ -108,13 +108,27 @@ def _markdown(results, theory, source):
     return "\n".join(lines) + "\n"
 
 
+def decoder_size(run):
+    """Per-eye size the baseline decoded. Older runs store geometry.input as text without the size; their
+    decoder was checked against the configured stereo size (svo.decode_frames), so use that instead."""
+    source = run.calibration.get("geometry", {}).get("input")
+    if isinstance(source, dict) and source.get("size"):
+        return list(source["size"])
+    manifest_path = run.directory / "run_manifest.json"
+    if manifest_path.is_file():
+        size = json.loads(manifest_path.read_text()).get("config", {}).get("stereo", {}).get("size")
+        if size:
+            return list(size)
+    return None
+
+
 def run_all(config, command):
     output = create_run(Path(config["output"]) / "memory")
     manifest(output, config, command)
     resolved = output / "config.resolved.yaml"
     run = FrameRun(config["frames_run"])
     first = run.view(run.fusion[0])
-    decoder = run.calibration.get("geometry", {}).get("input", {}).get("size")
+    decoder = decoder_size(run)
     source = dict(decoder_size=decoder, frame_size=[first.shape[1], first.shape[0]],
                   native=decoder is not None and [first.shape[1], first.shape[0]] == list(decoder),
                   baseline_peak_rss_mib=(run.runtime or {}).get("peak_rss_mib"))

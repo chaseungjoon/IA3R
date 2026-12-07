@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>초기 Probing 결과</title>
+<style>
+  @page { size: A4; margin: 16mm 17mm; }
+  @page wide { size: A4 landscape; margin: 14mm 16mm; }
+  .wide { page: wide; }
+  body { font-family: "Noto Sans CJK KR", sans-serif; font-size: 10pt; line-height: 1.5; color: #000; }
+  h1 { font-size: 15pt; margin: 0 0 2px; }
+  h2 { font-size: 11.5pt; margin: 18px 0 6px; }
+  p, ul { margin: 4px 0; }
+  ul { padding-left: 18px; }
+  .sub { color: #444; margin-bottom: 10px; }
+  table { border-collapse: collapse; margin: 6px 0; font-size: 9pt; }
+  th, td { border: 1px solid #999; padding: 2px 6px; text-align: left; vertical-align: top; }
+  td.n, th.n { text-align: right; }
+  tr > td:first-child { white-space: nowrap; }
+  img { display: block; margin: 6px 0; }
+  .small { font-size: 8.5pt; color: #333; }
+  .page { page-break-before: always; }
+</style>
+</head>
+<body>
+
+<div class="wide">
+<h1>초기 Probing 결과</h1>
+
+<p>질문: 같은 수의 3D 점을 저장할 때, 로봇이 곧 접근할 영역에 점을 더 배분하면 그 영역의 형상이 더 잘 남는가?</p>
+
+<h2>1. 구조 (초안)</h2>
+<img src="arch.png" style="width: 100%">
+<ul>
+  <li>관측: rectified 왼쪽 RGB, stereo depth (float32, m), K, FK(q) · hand-eye로 구한 카메라 pose.</li>
+  <li>행동 입력: B는 컵과 접근 공간에 수동으로 친 3D 상자. C는 실제로 실행된 TCP 경로에 그리퍼 폭을 더한 튜브(오프라인 oracle). D는 C를 옆으로 12 cm 옮긴 대조군.</li>
+  <li>평가: held-out 4프레임에 재투영. 평가 ROI는 모든 방법에서 같은 수동 상자.</li>
+</ul>
+</div>
+
+<h2>2. 메모리 (원본 1280×720)</h2>
+<table>
+  <tr><th>조건</th><th class="n">유효 점/프레임<br>마스크 전 / 후</th><th class="n">최종 점</th><th class="n">지도 MiB</th><th class="n">피크 RSS MiB</th></tr>
+  <tr><td>1프레임, 다운샘플링 없음</td><td class="n">156,351 / 68,261</td><td class="n">68,261</td><td class="n">0.98</td><td class="n">116</td></tr>
+  <tr><td>19프레임, 다운샘플링 없음</td><td class="n">147,817 / 115,536</td><td class="n">2,025,954</td><td class="n">28.98</td><td class="n">167</td></tr>
+  <tr><td>19프레임, 균일 5 mm</td><td class="n">"</td><td class="n">21,761</td><td class="n">0.31</td><td class="n">271</td></tr>
+  <tr><td>19프레임, 수동 ROI</td><td class="n">"</td><td class="n">21,819</td><td class="n">0.31</td><td class="n">318</td></tr>
+</table>
+<p class="small">RGB uint8, depth float32 (m). 지도는 XYZ float32 + RGB uint8 (15 B/점). 유효 점은 프레임별 중앙값. RSS는 조건마다 새 프로세스에서 쟀고, SVO 디코딩과 stereo depth를 돌리는 baseline 단계는 피크 948 MiB.<br>
+이론값 (모든 픽셀 유효): RGB+depth 6.15 MiB/프레임, 19프레임 116.9 MiB. XYZRGB float32 21.1 MiB/프레임, 19프레임 400.8 MiB.</p>
+
+<h2>3. CLVR 비교</h2>
+<p>점 예산 21,761개 (균일 5 mm 지도 기준, ±5%). 네 지도 모두 0.31 MiB.</p>
+<table>
+  <tr><th>방법</th><th class="n">안 / 밖 voxel (mm)</th><th class="n">점 수</th><th class="n">ROI MAE</th><th class="n">공통 픽셀 MAE</th><th class="n">ROI 중앙값</th><th class="n">ROI coverage</th><th class="n">ROI 밖 coverage</th></tr>
+  <tr><td>A 균일</td><td class="n">5 / 5</td><td class="n">21,761</td><td class="n">16.8</td><td class="n">18.3</td><td class="n">5.1</td><td class="n">81.9%</td><td class="n">73.1%</td></tr>
+  <tr><td>B 수동 ROI</td><td class="n">2.5 / 5.44</td><td class="n">21,819</td><td class="n">9.5</td><td class="n">11.2</td><td class="n">4.9</td><td class="n">98.3%</td><td class="n">68.0%</td></tr>
+  <tr><td>C 경로 ROI</td><td class="n">2.5 / 5.28</td><td class="n">21,811</td><td class="n">15.8</td><td class="n">18.0</td><td class="n">5.2</td><td class="n">91.3%</td><td class="n">70.6%</td></tr>
+  <tr><td>D 옮긴 경로</td><td class="n">2.5 / 5.07</td><td class="n">21,804</td><td class="n">16.1</td><td class="n">17.8</td><td class="n">5.0</td><td class="n">82.7%</td><td class="n">72.7%</td></tr>
+</table>
+<p class="small">오차 단위 mm. 공통 픽셀은 네 지도가 모두 depth를 낸 ROI 픽셀.</p>
+
+<img src="ab.png" style="width: 86%">
+
+<p>프레임별 ROI MAE (mm)</p>
+<table>
+  <tr><th>프레임</th><th class="n">컵까지 거리</th><th class="n">A</th><th class="n">B</th><th class="n">A에서 배경이 비친 픽셀</th></tr>
+  <tr><td>48</td><td class="n">39 cm</td><td class="n">8.0</td><td class="n">10.2</td><td class="n">0.1%</td></tr>
+  <tr><td>68</td><td class="n">29 cm</td><td class="n">8.1</td><td class="n">8.9</td><td class="n">1.5%</td></tr>
+  <tr><td>88</td><td class="n">23 cm</td><td class="n">20.3</td><td class="n">9.3</td><td class="n">8.2%</td></tr>
+  <tr><td>108</td><td class="n">21 cm</td><td class="n">24.8</td><td class="n">9.9</td><td class="n">13.2%</td></tr>
+</table>
+<p class="small">배경이 비친 픽셀: 재투영 depth가 관측보다 3 cm 넘게 먼 ROI 픽셀 비율. B는 네 프레임 모두 1% 미만.</p>
+
+<ul>
+  <li>B의 MAE 감소는 가까운 두 프레임(88, 108)에서 나온다. 카메라가 가까우면 5 mm 점 사이가 벌어지고, 그 틈으로 컵 뒤 배경이 재투영된다.</li>
+  <li>먼 프레임(48, 68)에서는 A가 조금 낫다. 중앙값 오차는 A와 B 모두 약 5 mm.</li>
+  <li>B가 줄인 것은 빈틈과 큰 오차이고, depth 정밀도는 아직 차이가 없다. stereo depth 잡음이 voxel 간격보다 커서 그런 것으로 보인다.</li>
+  <li>C는 D와 거의 같다. 경로 튜브 대부분이 탁자 위 빈 공간이라 튜브 안 점이 2,424개뿐이다.</li>
+</ul>
+
+<p>주의할 점</p>
+<ul>
+  <li>작업공간 마스크가 z ≤ 0.16 m(11/30 설정)라, held-out 프레임에서 상자 안 픽셀의 46–50%(컵 윗부분)가 지도와 평가에서 빠져 있다. 0.28 m로 올리면 MAE A 18.4 / B 16.6 mm, 중앙값 7.0 / 7.5 mm, ROI coverage 79 / 98%, C는 21.9 mm. MAE 차이는 줄고 coverage 차이는 남는다.</li>
+  <li>정답으로 쓴 것은 held-out stereo depth다. 흰 컵이라 결측이 많다.</li>
+  <li>에피소드 1개, held-out 4프레임. grasp 성공이나 절대 형상 오차는 보지 않았다.</li>
+  <li>C, D의 경로는 실제로 실행된 미래 궤적(오프라인 oracle)이다.</li>
+</ul>
+
+<h2>4. 선행연구: 정제 위치를 무엇이 정하나</h2>
+<table>
+  <tr><th>논문</th><th>정제 위치를 정하는 것</th><th>표현</th><th>검증</th></tr>
+  <tr><td>Act3D<br><span class="small">CoRL 2023</span></td><td>모델이 다음 샘플링 위치를 고름 (coarse-to-fine, 태스크에 따라)</td><td>2D 특징을 depth로 올린 3D feature field</td><td>RLBench 74개 태스크 성공률</td></tr>
+  <tr><td>LSRM<br><span class="small">ECCV 2026</span></td><td>1단계 coarse volume이 고해상도 sparse token을 활성화. 기준은 명시 안 됨</td><td>coarse volume + sparse 고해상도 residual</td><td>novel-view PSNR, LPIPS</td></tr>
+  <tr><td>Multi-Resolution 3D Mapping<br><span class="small">arXiv 2020</span></td><td>입력 depth 이미지의 multi-scale max-min pooling</td><td>octree occupancy (표면 + free space)</td><td>매핑 정확도, 메모리, 실행 시간, 경로 계획</td></tr>
+  <tr><td>Contact-Adaptive Meshing<br><span class="small">arXiv 2026</span></td><td>시뮬레이터의 기하, 탄성, 접촉 양으로 매긴 edge 점수</td><td>사면체 mesh</td><td>sim-to-real 오차, fine mesh 대비 일치도, 계산 효율</td></tr>
+  <tr><td>이 실험</td><td>주어진 접근 행동 (상자, 경로)</td><td>base 좌표 sparse XYZRGB, voxel 크기 2단계</td><td>같은 점 수에서 held-out 재투영</td></tr>
+</table>
+
+<h2>5. 정할 것</h2>
+<ul>
+  <li>높이 마스크: 11/30과 같은 0.16 m 유지, 또는 컵 전체가 들어가는 0.28 m.</li>
+  <li>다음 실험의 행동 입력: 목표 그리퍼 pose, 계획 경로, 접촉 후보 중 무엇.</li>
+  <li>다음 평가: 여러 에피소드에서 재현, 또는 grasp 후보 판별과 접근 clearance.</li>
+  <li>주 지표: MAE 대신 coverage, 중앙값, 배경 비침 비율로 볼지.</li>
+  <li>표현: 2단계 voxel 점군 유지, 또는 free space까지 표현하는 occupancy 구조.</li>
+</ul>
+
+</body>
+</html>

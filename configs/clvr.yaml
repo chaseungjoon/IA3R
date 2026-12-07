@@ -28,7 +28,7 @@ adaptive:
 
 roi:
   # B · manual 3D box around the cup and the approach space. Pick it from `ia3r roi-preview`.
-  manual_box_m: null  # e.g. [0.45, -0.20, -0.12, 0.65, 0.00, 0.10]
+  manual_box_m: [0.56, -0.43, 0.10, 0.66, -0.33, 0.23]  # cup + approach space, checked in roi-preview
   # C · tube around the executed TCP path (offline oracle). D · the same tube shifted sideways.
   path:
     tcp_offset_m: [0.0, 0.0, 0.16]  # panda_link8 -> fingertip center, approx. Robotiq 2F-85. Verify in preview

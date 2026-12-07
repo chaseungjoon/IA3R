@@ -194,12 +194,14 @@ def calibrate_camera(factory_path, raw, published, size, count, *, rectified):
         # focal scale of the verified horizontally rectified stereo pair.
         kl[0, 0] = kr[0, 0] = (kl[0, 0] + kr[0, 0]) / 2
         metadata["epipolar_validation"] = _epipolar_stats(validation_pairs, kl, kr, factory.baseline_m)
-        metadata["input"] = "rectified left/right side-by-side MP4"
+        metadata["input"] = dict(description="rectified left/right side-by-side MP4", size=list(size),
+                                 raw_eye_dtype=str(raw_samples[0][0].dtype))
         return StereoCalibration(kl, kr, factory.baseline_m, size, np.eye(4), metadata)
     kl, kr, rect_left, maps = _rectify_raw(factory, size)
     pairs = [tuple(cv2.remap(eye, *mapping, cv2.INTER_LINEAR) for eye, mapping in zip(pair, maps, strict=True))
              for pair in raw_samples]
     metadata["epipolar_validation"] = _epipolar_stats(pairs, kl, kr, factory.baseline_m)
-    metadata["input"] = "unrectified left/right SVO1 H.265, rectified with camera factory intrinsics and stereo transform"
+    metadata["input"] = dict(description="unrectified left/right SVO1 H.265, rectified with camera factory "
+                             "intrinsics and stereo transform", size=list(size), raw_eye_dtype=str(raw_samples[0][0].dtype))
     return StereoCalibration(kl, kr, factory.baseline_m, size, transform(fit[0][1] @ rect_left.T, np.zeros(3)),
                              metadata, maps)
