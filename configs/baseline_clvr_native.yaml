@@ -18,7 +18,7 @@ pixel_stride: 2          # baseline's own 5 mm fusion only; ia3r re-projects eve
 device: cpu
 stereo_backend: sgbm
 threads: 4
-roi: [0.20, -0.55, -0.12, 0.85, 0.35, 0.16]
+roi: [0.20, -0.55, null, 0.85, 0.35, null]
 mask_rows: [0.0, 0.73]
 holdout_every: 5
 splat_px: 1
@@ -44,5 +44,4 @@ reviewed_windows:
     start: 32
     end: 120
     stride: 4
-    roi: [0.20, -0.55, -0.12, 0.85, 0.35, 0.16]
     notes: Open gripper approaching a stationary cup before grasp. Reviewed wrist RGB. Bottom 27% masked to suppress gripper.

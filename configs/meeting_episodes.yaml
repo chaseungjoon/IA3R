@@ -1,0 +1,68 @@
+# DROID Raw 1.0.1 success episodes. Window format: [first, last (inclusive), stride].
+# Base-frame boxes in meters, annotated from fusion RGB and back-projected stereo samples.
+# The original CLVR episode retains its original ROI and observation window.
+episodes:
+  - id: clvr-191050
+    source: CLVR/success/2023-08-06/Sun_Aug__6_19:10:50_2023
+    window: [32, 120, 4]
+    object: white cup
+    manual_box_m: [0.56, -0.43, 0.10, 0.66, -0.33, 0.23]
+  - id: clvr-191145
+    source: CLVR/success/2023-08-06/Sun_Aug__6_19:11:45_2023
+    window: [65, 175, 5]
+    object: white cup
+    manual_box_m: [0.57, -0.45, 0.08, 0.67, -0.33, 0.26]
+  - id: clvr-191212
+    source: CLVR/success/2023-08-06/Sun_Aug__6_19:12:12_2023
+    window: [48, 158, 5]
+    object: white cup
+    manual_box_m: [0.54, -0.25, 0.065, 0.66, -0.13, 0.24]
+  - id: clvr-191322
+    source: CLVR/success/2023-08-06/Sun_Aug__6_19:13:22_2023
+    window: [17, 105, 4]
+    object: white cup
+    manual_box_m: [0.57, -0.12, 0.065, 0.68, 0.036, 0.25]
+  - id: iris-143950
+    source: IRIS/success/2023-06-05/Mon_Jun__5_14:39:50_2023
+    window: [16, 58, 2]
+    object: black case
+    manual_box_m: [0.41, -0.32, -0.13, 0.55, -0.20, -0.062]
+  - id: iris-144107
+    source: IRIS/success/2023-06-05/Mon_Jun__5_14:41:07_2023
+    window: [18, 48, 1]
+    object: open case and contents
+    manual_box_m: [0.39, -0.23, -0.135, 0.55, -0.051, -0.04]
+  - id: iris-144130
+    source: IRIS/success/2023-06-05/Mon_Jun__5_14:41:30_2023
+    window: [30, 74, 2]
+    object: glasses
+    manual_box_m: [0.377, -0.060, -0.148, 0.463, 0.072, -0.071]
+  - id: autolab-094223
+    source: AUTOLab/success/2023-07-07/Fri_Jul__7_09:42:23_2023
+    window: [27, 137, 5]
+    object: yellow cup
+    manual_box_m: [0.55, -0.17, -0.04, 0.66, -0.055, 0.075]
+  - id: autolab-094339
+    source: AUTOLab/success/2023-07-07/Fri_Jul__7_09:43:39_2023
+    window: [23, 89, 3]
+    object: yellow cup
+    manual_box_m: [0.55, -0.145, -0.05, 0.655, -0.026, 0.081]
+  - id: autolab-094434
+    source: AUTOLab/success/2023-07-07/Fri_Jul__7_09:44:34_2023
+    window: [90, 178, 4]
+    object: yellow cup
+    manual_box_m: [0.575, -0.18, -0.05, 0.678, -0.064, 0.08]
+    note: Window starts after a hand leaves the tabletop.
+  - id: rail-145226
+    source: RAIL/success/2023-08-07/Mon_Aug__7_14:52:26_2023
+    window: [18, 58, 2]
+    object: plush toy
+    manual_box_m: [0.527, 0.135, -0.183, 0.624, 0.222, -0.083]
+  - id: rail-145839
+    source: RAIL/success/2023-08-07/Mon_Aug__7_14:58:39_2023
+    window: [21, 65, 2]
+    expected_rejection: Stereo epipolar residual too large
+  - id: rail-145859
+    source: RAIL/success/2023-08-07/Mon_Aug__7_14:58:59_2023
+    window: [31, 75, 2]
+    expected_rejection: Stereo epipolar residual too large

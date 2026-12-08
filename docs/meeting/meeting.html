@@ -4,107 +4,128 @@
 <meta charset="utf-8">
 <title>초기 Probing 결과</title>
 <style>
-  @page { size: A4; margin: 16mm 17mm; }
-  @page wide { size: A4 landscape; margin: 14mm 16mm; }
-  .wide { page: wide; }
-  body { font-family: "Noto Sans CJK KR", sans-serif; font-size: 10pt; line-height: 1.5; color: #000; }
-  h1 { font-size: 15pt; margin: 0 0 2px; }
-  h2 { font-size: 11.5pt; margin: 18px 0 6px; }
+  @page { size: A4; margin: 15mm 17mm; }
+  @page landscape { size: A4 landscape; margin: 14mm 16mm; }
+  .wide { page: landscape; break-after: page; }
+  .page { break-before: page; }
+  body { font-family: "Noto Sans CJK KR", sans-serif; font-size: 9.6pt; line-height: 1.45; color: #000; }
+  h1 { font-size: 15pt; margin: 0 0 4px; }
+  h2 { font-size: 11.5pt; margin: 14px 0 5px; }
+  h2:first-child { margin-top: 0; }
   p, ul { margin: 4px 0; }
   ul { padding-left: 18px; }
-  .sub { color: #444; margin-bottom: 10px; }
-  table { border-collapse: collapse; margin: 6px 0; font-size: 9pt; }
-  th, td { border: 1px solid #999; padding: 2px 6px; text-align: left; vertical-align: top; }
-  td.n, th.n { text-align: right; }
+  .small { font-size: 8.35pt; color: #333; }
+  .sub { margin-top: 8px; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; margin: 5px 0; font-size: 8.6pt; break-inside: avoid; }
+  th, td { border: 1px solid #999; padding: 2px 5px; text-align: left; vertical-align: top; }
+  th { background: #f4f5f6; }
+  .n { text-align: right; white-space: nowrap; }
+  .compact th, .compact td { padding: 1px 5px; }
   tr > td:first-child { white-space: nowrap; }
-  img { display: block; margin: 6px 0; }
-  .small { font-size: 8.5pt; color: #333; }
-  .page { page-break-before: always; }
+  img { display: block; margin: 5px 0; }
+  .arch { width: 100%; max-width: 100%; }
+  .ab { width: 92%; margin: 9px auto 5px; }
+  a { color: inherit; text-decoration: none; }
 </style>
 </head>
 <body>
 
-<div class="wide">
+<section class="wide">
 <h1>초기 Probing 결과</h1>
-
-<p>질문: 같은 수의 3D 점을 저장할 때, 로봇이 곧 접근할 영역에 점을 더 배분하면 그 영역의 형상이 더 잘 남는가?</p>
+<p>같은 수의 3D 점을 저장할 때, 로봇이 곧 접근할 영역에 점을 더 배분하면 그 영역의 형상이 더 잘 남는가?</p>
 
 <h2>1. 구조 (초안)</h2>
-<img src="arch.png" style="width: 100%">
+<img class="arch" src="arch.png" alt="센서 관측과 행동 단서로 공간별 중요도를 구하고, 저장 예산 안에서 해상도를 배분하는 IA3R 구조">
 <ul>
-  <li>관측: rectified 왼쪽 RGB, stereo depth (float32, m), K, FK(q) · hand-eye로 구한 카메라 pose.</li>
-  <li>행동 입력: B는 컵과 접근 공간에 수동으로 친 3D 상자. C는 실제로 실행된 TCP 경로에 그리퍼 폭을 더한 튜브(오프라인 oracle). D는 C를 옆으로 12 cm 옮긴 대조군.</li>
-  <li>평가: held-out 4프레임에 재투영. 평가 ROI는 모든 방법에서 같은 수동 상자.</li>
+  <li>IA3R은 관측을 공통 좌표계에 쌓고, 다음 행동에 필요한 공간에 표현 해상도를 배분하는 구조다. 그림의 입력과 지도 질의는 설계 후보다.</li>
+  <li>이번 구현은 손목 RGB-D와 FK·hand-eye pose로 만든 XYZRGB 점군을 저장한다. A는 균일 지도다. B는 누적용 관측으로 정한 수동 상자, C는 실행 TCP 경로의 튜브, D는 C를 옆으로 12 cm 옮긴 튜브에 점을 더 배분한다.</li>
+  <li>공통 작업공간은 수평 범위와 영상 하단 마스크를 유지하고 Z 상·하한을 모두 열었다. 4개 실험실에서 통과한 11개 에피소드의 206개 누적 프레임과 44개 held-out 프레임을 사용했다. <a href="https://droid-dataset.github.io/droid/the-droid-dataset.html">DROID Raw 1.0.1</a></li>
 </ul>
-</div>
+</section>
 
+<section>
 <h2>2. 메모리 (원본 1280×720)</h2>
 <table>
-  <tr><th>조건</th><th class="n">유효 점/프레임<br>마스크 전 / 후</th><th class="n">최종 점</th><th class="n">지도 MiB</th><th class="n">피크 RSS MiB</th></tr>
-  <tr><td>1프레임, 다운샘플링 없음</td><td class="n">156,351 / 68,261</td><td class="n">68,261</td><td class="n">0.98</td><td class="n">116</td></tr>
-  <tr><td>19프레임, 다운샘플링 없음</td><td class="n">147,817 / 115,536</td><td class="n">2,025,954</td><td class="n">28.98</td><td class="n">167</td></tr>
-  <tr><td>19프레임, 균일 5 mm</td><td class="n">"</td><td class="n">21,761</td><td class="n">0.31</td><td class="n">271</td></tr>
-  <tr><td>19프레임, 수동 ROI</td><td class="n">"</td><td class="n">21,819</td><td class="n">0.31</td><td class="n">318</td></tr>
+  <tr><th>조건</th><th class="n">유효 점/프레임<br>마스크 전 / 후</th><th class="n">최종 점</th><th class="n">지도 MiB</th><th class="n">피크 RSS MiB<br>중앙값 (범위)</th></tr>
+  <tr><td>1프레임, 다운샘플링 없음</td><td class="n">129,825 / 102,266</td><td class="n">102,266</td><td class="n">1.46</td><td class="n">116 (115-117)</td></tr>
+  <tr><td>누적, 다운샘플링 없음</td><td class="n">77,724 / 66,562</td><td class="n">1,420,671</td><td class="n">20.32</td><td class="n">137 (117-207)</td></tr>
+  <tr><td>누적, 균일 5 mm</td><td class="n">위와 같음</td><td class="n">41,572</td><td class="n">0.59</td><td class="n">237 (161-440)</td></tr>
+  <tr><td>누적, 수동 ROI</td><td class="n">위와 같음</td><td class="n">41,459</td><td class="n">0.59</td><td class="n">245 (158-462)</td></tr>
 </table>
-<p class="small">RGB uint8, depth float32 (m). 지도는 XYZ float32 + RGB uint8 (15 B/점). 유효 점은 프레임별 중앙값. RSS는 조건마다 새 프로세스에서 쟀고, SVO 디코딩과 stereo depth를 돌리는 baseline 단계는 피크 948 MiB.<br>
-이론값 (모든 픽셀 유효): RGB+depth 6.15 MiB/프레임, 19프레임 116.9 MiB. XYZRGB float32 21.1 MiB/프레임, 19프레임 400.8 MiB.</p>
+<p class="small">에피소드별 값을 구한 뒤 에피소드 간 중앙값을 냈다. 누적은 17-19프레임이다. 점 배열은 XYZ float32 + RGB uint8 (15 B/점) 기준이다. 조건마다 새 프로세스에서 RSS를 쟀으며 stereo 전처리 피크는 833-952 MiB였다.</p>
+<p class="small">모든 픽셀이 유효할 때 RGB+depth는 6.15 MiB/프레임, 19프레임에 116.9 MiB다. XYZRGB를 모두 float32로 저장하면 21.1 MiB/프레임, 19프레임에 400.8 MiB다.</p>
 
-<h2>3. CLVR 비교</h2>
-<p>점 예산 21,761개 (균일 5 mm 지도 기준, ±5%). 네 지도 모두 0.31 MiB.</p>
+<h2>3. DROID 에피소드 비교</h2>
+<p>에피소드마다 균일 5 mm 지도의 점 수를 예산으로 삼았다 (16,977-116,396점). 모든 지도는 목표 대비 0.5% 이내였다.</p>
 <table>
-  <tr><th>방법</th><th class="n">안 / 밖 voxel (mm)</th><th class="n">점 수</th><th class="n">ROI MAE</th><th class="n">공통 픽셀 MAE</th><th class="n">ROI 중앙값</th><th class="n">ROI coverage</th><th class="n">ROI 밖 coverage</th></tr>
-  <tr><td>A 균일</td><td class="n">5 / 5</td><td class="n">21,761</td><td class="n">16.8</td><td class="n">18.3</td><td class="n">5.1</td><td class="n">81.9%</td><td class="n">73.1%</td></tr>
-  <tr><td>B 수동 ROI</td><td class="n">2.5 / 5.44</td><td class="n">21,819</td><td class="n">9.5</td><td class="n">11.2</td><td class="n">4.9</td><td class="n">98.3%</td><td class="n">68.0%</td></tr>
-  <tr><td>C 경로 ROI</td><td class="n">2.5 / 5.28</td><td class="n">21,811</td><td class="n">15.8</td><td class="n">18.0</td><td class="n">5.2</td><td class="n">91.3%</td><td class="n">70.6%</td></tr>
-  <tr><td>D 옮긴 경로</td><td class="n">2.5 / 5.07</td><td class="n">21,804</td><td class="n">16.1</td><td class="n">17.8</td><td class="n">5.0</td><td class="n">82.7%</td><td class="n">72.7%</td></tr>
+  <tr><th>방법</th><th class="n">안 / 밖 voxel<br>(mm, 범위)</th><th class="n">평균 점 수</th><th class="n">ROI<br>MAE</th><th class="n">공통 픽셀<br>MAE</th><th class="n">ROI<br>중앙 오차</th><th class="n">ROI<br>coverage</th><th class="n">ROI 밖<br>coverage</th></tr>
+  <tr><td>A 균일</td><td class="n">5 / 5</td><td class="n">47,390</td><td class="n">43.7</td><td class="n">53.0</td><td class="n">8.7</td><td class="n">72.3%</td><td class="n">73.6%</td></tr>
+  <tr><td>B 수동 ROI</td><td class="n">2.5-3 / 5.21-17.28</td><td class="n">47,339</td><td class="n">18.6</td><td class="n">23.6</td><td class="n">7.1</td><td class="n">94.7%</td><td class="n">59.5%</td></tr>
+  <tr><td>C 경로 ROI</td><td class="n">2.5-3 / 5.11-11.14</td><td class="n">47,398</td><td class="n">40.3</td><td class="n">54.3</td><td class="n">8.7</td><td class="n">83.2%</td><td class="n">67.4%</td></tr>
+  <tr><td>D 옮긴 경로</td><td class="n">2.5-3 / 5.04-5.36</td><td class="n">47,333</td><td class="n">46.9</td><td class="n">56.1</td><td class="n">8.7</td><td class="n">71.4%</td><td class="n">72.8%</td></tr>
 </table>
-<p class="small">오차 단위 mm. 공통 픽셀은 네 지도가 모두 depth를 낸 ROI 픽셀.</p>
+<p class="small">오차 단위는 mm다. 각 에피소드에서 픽셀을 합산해 지표를 구한 뒤 에피소드별 지표를 같은 가중치로 평균했다. 공통 픽셀은 A–D 모두 깊이를 낸 ROI 픽셀이다. 최소 50픽셀 기준을 적용해 오차는 42/44개 프레임에서 집계했다.</p>
 
-<img src="ab.png" style="width: 86%">
+<img class="ab" src="ab.png" alt="원본 CLVR의 48번과 108번 프레임에서 관측 깊이, A와 B의 재투영 비교">
+<p class="small">원본 CLVR의 재투영 예시. 각 행의 세 깊이 패널은 같은 색 범위를 쓴다. 회색은 깊이 결측이다.</p>
 
-<p>프레임별 ROI MAE (mm)</p>
-<table>
-  <tr><th>프레임</th><th class="n">컵까지 거리</th><th class="n">A</th><th class="n">B</th><th class="n">A에서 배경이 비친 픽셀</th></tr>
-  <tr><td>48</td><td class="n">39 cm</td><td class="n">8.0</td><td class="n">10.2</td><td class="n">0.1%</td></tr>
-  <tr><td>68</td><td class="n">29 cm</td><td class="n">8.1</td><td class="n">8.9</td><td class="n">1.5%</td></tr>
-  <tr><td>88</td><td class="n">23 cm</td><td class="n">20.3</td><td class="n">9.3</td><td class="n">8.2%</td></tr>
-  <tr><td>108</td><td class="n">21 cm</td><td class="n">24.8</td><td class="n">9.9</td><td class="n">13.2%</td></tr>
+<p class="sub">원본 CLVR 프레임별 ROI MAE (mm)</p>
+<table class="compact">
+  <tr><th>프레임</th><th class="n">0.16 m 초과 ROI 픽셀</th><th class="n">A MAE</th><th class="n">B MAE</th><th class="n">A 후방 오차</th><th class="n">B 후방 오차</th></tr>
+  <tr><td>48</td><td class="n">50.0%</td><td class="n">18.5</td><td class="n">14.8</td><td class="n">1.1%</td><td class="n">0.0%</td></tr>
+  <tr><td>68</td><td class="n">45.7%</td><td class="n">11.8</td><td class="n">14.3</td><td class="n">1.6%</td><td class="n">0.1%</td></tr>
+  <tr><td>88</td><td class="n">49.6%</td><td class="n">21.8</td><td class="n">17.1</td><td class="n">4.5%</td><td class="n">0.1%</td></tr>
+  <tr><td>108</td><td class="n">46.4%</td><td class="n">24.0</td><td class="n">19.9</td><td class="n">5.2%</td><td class="n">0.9%</td></tr>
 </table>
-<p class="small">배경이 비친 픽셀: 재투영 depth가 관측보다 3 cm 넘게 먼 ROI 픽셀 비율. B는 네 프레임 모두 1% 미만.</p>
+<p class="small">후방 오차는 재투영 깊이가 관측보다 30 mm 넘게 먼 픽셀의 비율이다. 분모는 ROI 내 유효 관측 픽셀이다.</p>
+</section>
 
+<section class="page">
+<p class="sub">에피소드별 차이</p>
+<table class="compact">
+  <tr><th>에피소드</th><th class="n">누적 프레임</th><th class="n">예산 (점)</th><th class="n">B−A coverage<br>(%p)</th><th class="n">B−A 공통 MAE<br>(mm)</th><th class="n">C−D coverage<br>(%p)</th><th class="n">C−D 공통 MAE<br>(mm)</th></tr>
+  <tr><td>CLVR 19:10:50</td><td class="n">19</td><td class="n">51,537</td><td class="n">+19.3</td><td class="n">-0.5</td><td class="n">+17.5</td><td class="n">+6.4</td></tr>
+  <tr><td>CLVR 19:11:45</td><td class="n">19</td><td class="n">19,413</td><td class="n">+18.9</td><td class="n">-2.5</td><td class="n">-5.4</td><td class="n">+1.5</td></tr>
+  <tr><td>CLVR 19:12:12</td><td class="n">19</td><td class="n">16,977</td><td class="n">+21.1</td><td class="n">-10.7</td><td class="n">+10.3</td><td class="n">-6.8</td></tr>
+  <tr><td>CLVR 19:13:22</td><td class="n">19</td><td class="n">116,396</td><td class="n">+17.6</td><td class="n">-3.1</td><td class="n">+12.1</td><td class="n">+17.3</td></tr>
+  <tr><td>IRIS 14:39:50</td><td class="n">18</td><td class="n">17,745</td><td class="n">+32.6</td><td class="n">-146.4</td><td class="n">+7.4</td><td class="n">+48.3</td></tr>
+  <tr><td>IRIS 14:41:07</td><td class="n">19</td><td class="n">29,493</td><td class="n">+20.8</td><td class="n">-13.9</td><td class="n">-0.5</td><td class="n">+1.7</td></tr>
+  <tr><td>IRIS 14:41:30</td><td class="n">19</td><td class="n">23,359</td><td class="n">+19.3</td><td class="n">-41.7</td><td class="n">+15.1</td><td class="n">-8.6</td></tr>
+  <tr><td>AUTOLab 09:42:23</td><td class="n">19</td><td class="n">44,467</td><td class="n">+20.9</td><td class="n">-10.1</td><td class="n">+20.2</td><td class="n">-5.9</td></tr>
+  <tr><td>AUTOLab 09:43:39</td><td class="n">19</td><td class="n">41,572</td><td class="n">+16.8</td><td class="n">-50.2</td><td class="n">+14.6</td><td class="n">-29.2</td></tr>
+  <tr><td>AUTOLab 09:44:34</td><td class="n">19</td><td class="n">48,332</td><td class="n">+29.2</td><td class="n">-4.6</td><td class="n">+5.9</td><td class="n">-0.3</td></tr>
+  <tr><td>RAIL 14:52:26</td><td class="n">17</td><td class="n">111,998</td><td class="n">+29.7</td><td class="n">-39.5</td><td class="n">+33.4</td><td class="n">-44.5</td></tr>
+</table>
 <ul>
-  <li>B의 MAE 감소는 가까운 두 프레임(88, 108)에서 나온다. 카메라가 가까우면 5 mm 점 사이가 벌어지고, 그 틈으로 컵 뒤 배경이 재투영된다.</li>
-  <li>먼 프레임(48, 68)에서는 A가 조금 낫다. 중앙값 오차는 A와 B 모두 약 5 mm.</li>
-  <li>B가 줄인 것은 빈틈과 큰 오차이고, depth 정밀도는 아직 차이가 없다. stereo depth 잡음이 voxel 간격보다 커서 그런 것으로 보인다.</li>
-  <li>C는 D와 거의 같다. 경로 튜브 대부분이 탁자 위 빈 공간이라 튜브 안 점이 2,424개뿐이다.</li>
+  <li>B는 11개 모두 ROI coverage와 공통 픽셀 MAE를 개선했다. 공통 MAE 감소의 중앙값은 10.7 mm였다. ROI 밖 coverage는 평균 14.2%p 감소했다.</li>
+  <li>C는 D보다 11개 중 9개에서 coverage가 높았고 평균 11.9%p 앞섰다. 공통 MAE의 평균은 C 54.3 mm, D 56.1 mm였다. C는 A보다 공통 MAE가 높은 에피소드가 6개였다.</li>
+  <li>평균 후방 오차 비율은 A 6.9%, B 1.9%, C 3.6%, D 7.1%였다.</li>
 </ul>
 
-<p>주의할 점</p>
+<p class="sub">주의할 점</p>
 <ul>
-  <li>작업공간 마스크가 z ≤ 0.16 m(11/30 설정)라, held-out 프레임에서 상자 안 픽셀의 46–50%(컵 윗부분)가 지도와 평가에서 빠져 있다. 0.28 m로 올리면 MAE A 18.4 / B 16.6 mm, 중앙값 7.0 / 7.5 mm, ROI coverage 79 / 98%, C는 21.9 mm. MAE 차이는 줄고 coverage 차이는 남는다.</li>
-  <li>정답으로 쓴 것은 held-out stereo depth다. 흰 컵이라 결측이 많다.</li>
-  <li>에피소드 1개, held-out 4프레임. grasp 성공이나 절대 형상 오차는 보지 않았다.</li>
-  <li>C, D의 경로는 실제로 실행된 미래 궤적(오프라인 oracle)이다.</li>
+  <li>원본 CLVR에서 기존 0.16 m 상한은 유효 평가 ROI 픽셀의 47.7%를 잘랐다. 기존 마스크 재실행에서 A/B MAE는 16.8/9.5 mm, Z 무제한에서는 19.4/17.2 mm였다. 후자의 ROI coverage는 78.8%/98.1%였다.</li>
+  <li>13개 후보 중 RAIL 2개는 stereo 기하 검증에서 제외됐다. 편의 표본에는 같은 실험실·장면의 반복이 포함된다. 각 에피소드의 네 held-out 뷰는 같은 접근 시퀀스에서 뽑았다.</li>
+  <li>기준 깊이는 stereo 관측값이다. 절대 형상과 grasp 성공률은 별도 검증이 필요하다. B의 수동 상자를 공통 평가 ROI로 썼다. C와 D는 실행된 미래 궤적을 사용한 오프라인 oracle이다.</li>
 </ul>
 
 <h2>4. 선행연구: 정제 위치를 무엇이 정하나</h2>
-<table>
+<table class="compact">
   <tr><th>논문</th><th>정제 위치를 정하는 것</th><th>표현</th><th>검증</th></tr>
-  <tr><td>Act3D<br><span class="small">CoRL 2023</span></td><td>모델이 다음 샘플링 위치를 고름 (coarse-to-fine, 태스크에 따라)</td><td>2D 특징을 depth로 올린 3D feature field</td><td>RLBench 74개 태스크 성공률</td></tr>
-  <tr><td>LSRM<br><span class="small">ECCV 2026</span></td><td>1단계 coarse volume이 고해상도 sparse token을 활성화. 기준은 명시 안 됨</td><td>coarse volume + sparse 고해상도 residual</td><td>novel-view PSNR, LPIPS</td></tr>
-  <tr><td>Multi-Resolution 3D Mapping<br><span class="small">arXiv 2020</span></td><td>입력 depth 이미지의 multi-scale max-min pooling</td><td>octree occupancy (표면 + free space)</td><td>매핑 정확도, 메모리, 실행 시간, 경로 계획</td></tr>
-  <tr><td>Contact-Adaptive Meshing<br><span class="small">arXiv 2026</span></td><td>시뮬레이터의 기하, 탄성, 접촉 양으로 매긴 edge 점수</td><td>사면체 mesh</td><td>sim-to-real 오차, fine mesh 대비 일치도, 계산 효율</td></tr>
-  <tr><td>이 실험</td><td>주어진 접근 행동 (상자, 경로)</td><td>base 좌표 sparse XYZRGB, voxel 크기 2단계</td><td>같은 점 수에서 held-out 재투영</td></tr>
+  <tr><td><a href="https://proceedings.mlr.press/v229/gervet23a.html">Act3D</a><br><span class="small">CoRL 2023</span></td><td>태스크를 조건으로 모델이 다음 샘플링 위치를 고름</td><td>Depth로 들어 올린 3D feature field</td><td>RLBench 74개 태스크 성공률</td></tr>
+  <tr><td><a href="https://lzqsd.github.io/LSRM.github.io/">LSRM</a><br><span class="small">ECCV 2026</span></td><td>Coarse volume이 고해상도 sparse token을 초기화</td><td>Coarse volume + sparse 고해상도 residual</td><td>새 시점 합성 PSNR, LPIPS</td></tr>
+  <tr><td><a href="https://arxiv.org/abs/2010.07929">Multi-Resolution 3D Mapping</a><br><span class="small">arXiv 2020</span></td><td>입력 depth의 다중 스케일 max-min pooling</td><td>Octree occupancy (표면·free space)</td><td>정확도, 메모리, 속도, 경로 계획</td></tr>
+  <tr><td><a href="https://arxiv.org/abs/2610.14142">Contact-Adaptive Meshing</a><br><span class="small">arXiv 2026</span></td><td>기하·탄성·접촉으로 매긴 시뮬레이터 edge 점수</td><td>사면체 mesh</td><td>Sim-to-real 오차, fine mesh 비교, 효율</td></tr>
+  <tr><td>이 실험</td><td>수동 상자 또는 접근 경로</td><td>Base 좌표 XYZRGB, 두 단계 voxel</td><td>같은 점 예산에서 held-out 재투영</td></tr>
 </table>
 
 <h2>5. 정할 것</h2>
 <ul>
-  <li>높이 마스크: 11/30과 같은 0.16 m 유지, 또는 컵 전체가 들어가는 0.28 m.</li>
-  <li>다음 실험의 행동 입력: 목표 그리퍼 pose, 계획 경로, 접촉 후보 중 무엇.</li>
-  <li>다음 평가: 여러 에피소드에서 재현, 또는 grasp 후보 판별과 접근 clearance.</li>
-  <li>주 지표: MAE 대신 coverage, 중앙값, 배경 비침 비율로 볼지.</li>
-  <li>표현: 2단계 voxel 점군 유지, 또는 free space까지 표현하는 occupancy 구조.</li>
+  <li>행동 입력을 목표 그리퍼 pose, 계획 경로, 접촉 후보 중 무엇으로 둘지.</li>
+  <li>독립 깊이 기준과 grasp 후보 판별·접근 clearance 중 다음 평가를 무엇부터 추가할지.</li>
+  <li>주 지표와 표현을 어떻게 정할지. ROI coverage·공통 픽셀 오차와 표면 점군·free-space occupancy를 검토한다.</li>
 </ul>
+</section>
 
 </body>
 </html>

@@ -9,9 +9,9 @@ frames_run: outputs/frames/clvr_native
 episode_dir: baseline/data/episodes/CLVR/success/2023-08-06/Sun_Aug__6_19:10:50_2023
 output: outputs/ia3r/clvr
 
-# Observation masks shared by every map and by the evaluation. Same rules as 11/30.
+# Observation masks shared by every map and by the evaluation.
 masks:
-  workspace_m: [0.20, -0.55, -0.12, 0.85, 0.35, 0.16]  # tabletop AABB [xmin ymin zmin xmax ymax zmax]
+  workspace_m: [0.20, -0.55, null, 0.85, 0.35, null]    # [xmin ymin zmin xmax ymax zmax], null = open
   mask_rows: [0.0, 0.73]                               # keep image rows in [0, 0.73) to suppress the gripper
   pixel_stride: 1                                       # back-project every valid pixel (no subsampling)
 

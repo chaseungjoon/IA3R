@@ -22,7 +22,7 @@ def evaluate(maps, views, evaluation_roi, workspace, rows, splat_px, min_pixels)
     """
     names = list(maps)
     pools = {name: dict(roi=[], common=[]) for name in names}
-    totals = {name: dict(roi=0, roi_hit=0, outside=0, outside_hit=0, common=0, accepted=0) for name in names}
+    totals = {name: dict(roi=0, roi_hit=0, roi_far=0, outside=0, outside_hit=0, common=0, accepted=0) for name in names}
     per_frame, example = [], None
     for view in views:
         observed, samples = observed_mask(view, workspace, rows)
@@ -36,18 +36,23 @@ def evaluate(maps, views, evaluation_roi, workspace, rows, splat_px, min_pixels)
         error = {name: np.abs(predicted[name] - view.depth) for name in names}
         for name in names:
             roi_hit = in_roi & hit[name]
+            # Large positive residuals flag potential background bleed through a foreground surface.
+            roi_far = roi_hit & (predicted[name] > view.depth + .03)
             accepted = int(roi_hit.sum()) >= min_pixels
             roi_errors = error[name][roi_hit] if accepted else np.empty(0)
             common_errors = error[name][common] if int(common.sum()) >= min_pixels else np.empty(0)
             pools[name]["roi"].append(roi_errors)
             pools[name]["common"].append(common_errors)
-            counts = dict(roi=int(in_roi.sum()), roi_hit=int(roi_hit.sum()), outside=int(outside.sum()),
+            counts = dict(roi=int(in_roi.sum()), roi_hit=int(roi_hit.sum()), roi_far=int(roi_far.sum()),
+                          outside=int(outside.sum()),
                           outside_hit=int((outside & hit[name]).sum()), common=int(common.sum()),
                           accepted=int(accepted))
             for key, value in counts.items():
                 totals[name][key] += value
             per_frame.append(dict(method=name, frame=view.observation, roi_pixels=counts["roi"],
                                   roi_covered=counts["roi_hit"], roi_coverage=_ratio(counts["roi_hit"], counts["roi"]),
+                                  roi_far_pixels=counts["roi_far"], roi_far_fraction=_ratio(counts["roi_far"],
+                                                                                          counts["roi"]),
                                   outside_pixels=counts["outside"], outside_covered=counts["outside_hit"],
                                   outside_coverage=_ratio(counts["outside_hit"], counts["outside"]),
                                   common_pixels=counts["common"], accepted=accepted,
@@ -60,6 +65,7 @@ def evaluate(maps, views, evaluation_roi, workspace, rows, splat_px, min_pixels)
         roi_errors = np.concatenate(pools[name]["roi"])
         common_errors = np.concatenate(pools[name]["common"])
         summary[name] = dict(roi_pixels=t["roi"], roi_covered=t["roi_hit"], roi_coverage=_ratio(t["roi_hit"], t["roi"]),
+                             roi_far_pixels=t["roi_far"], roi_far_fraction=_ratio(t["roi_far"], t["roi"]),
                              outside_pixels=t["outside"], outside_covered=t["outside_hit"],
                              outside_coverage=_ratio(t["outside_hit"], t["outside"]),
                              common_pixels=t["common"], accepted_frames=t["accepted"], frames=len(views),

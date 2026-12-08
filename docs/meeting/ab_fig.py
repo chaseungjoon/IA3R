@@ -1,47 +1,74 @@
-# ruff: noqa  -- one-off figure script for the meeting PDF
-"""A vs B reprojection near the cup, far and near held-out view. Run from the repo root."""
-import sys
+"""Render two fixed CLVR hold-out views from the saved, uncapped A and B maps."""
+
+import argparse
 from pathlib import Path
+
 import matplotlib
+
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-import numpy as np
+import numpy as np  # noqa: E402
+import yaml  # noqa: E402
+from droid_fusion.evaluate import zbuffer  # noqa: E402
+from matplotlib import pyplot as plt  # noqa: E402
 
-out = Path(sys.argv[1])
-FONT = "Noto Sans CJK KR"
+from ia3r.frames import FrameRun, observed_mask  # noqa: E402
+from ia3r.roi import Box  # noqa: E402
 
-# ---- 2. A vs B, far and near view ----
-plt.rcParams["font.family"] = FONT
-from droid_fusion.evaluate import zbuffer
-from ia3r import config as cfg
-from ia3r.experiment import build_maps
-from ia3r.frames import FrameRun, observed_mask
-from ia3r.roi import build
-config = cfg.validate(cfg._read(Path("configs/clvr.yaml").resolve())); config["methods"] = ["uniform", "manual"]
-ws, rows = config["masks"]["workspace_m"], config["masks"].get("mask_rows")
-run = FrameRun(config["frames_run"]); rois, _ = build(config, run, need_path=False)
-xyz, rgb, _ = run.accumulate(run.fusion, ws, rows, 1)
-maps, _ = build_maps(config, rois, xyz, rgb)
-ev = config["evaluation"]
-frames = [(48, "48번 (컵까지 39 cm)"), (108, "108번 (21 cm)")]
-fig, axes = plt.subplots(2, 4, figsize=(10, 5.2))
-for r, (obs, label) in enumerate(frames):
-    v = run.view(obs).subsample(ev["pixel_stride"])
-    observed, s = observed_mask(v, ws, rows)
-    roi = np.zeros_like(observed); roi[s.pixels] = rois["manual"].contains(s.xyz)
-    vs, us = np.nonzero(roi); pad = 30
-    sl = (slice(max(vs.min() - pad, 0), vs.max() + pad), slice(max(us.min() - pad, 0), us.max() + pad))
-    lo, hi = np.nanpercentile(v.depth[roi], [2, 98])
-    img = v.rgb.astype(float) / 255
-    img[roi] = img[roi] * .35 + np.array([1, .75, 0]) * .65
-    axes[r, 0].imshow(img[sl]); axes[r, 0].set_ylabel(label, fontsize=10)
-    panels = [np.where(observed, v.depth, np.nan)] + [zbuffer(maps[n].xyz, v.pose, v.k, v.shape, ev["splat_px"])
-                                                      for n in ("uniform", "manual")]
-    for c, im in enumerate(panels, 1):
-        im = np.where(np.isfinite(im) & (im > 0), im, np.nan)
-        axes[r, c].imshow(im[sl], cmap="turbo", vmin=lo - .03, vmax=hi + .08)
-        axes[r, c].contour(roi[sl], [.5], colors="k", linewidths=.5)
-    for c, t in enumerate(["RGB, 노랑 = 평가 ROI", "관측 depth", "A 균일 재투영", "B 수동 ROI 재투영"]):
-        if r == 0: axes[r, c].set_title(t, fontsize=10)
-    for a in axes[r]: a.set_xticks([]); a.set_yticks([])
-fig.tight_layout(); fig.savefig(out / "ab.png", dpi=150); plt.close(fig)
+
+def load_xyz(path):
+    dtype = [(axis, "<f4") for axis in "xyz"] + [(key, "u1") for key in ("red", "green", "blue", "roi")]
+    with path.open("rb") as stream:
+        for line in stream:
+            if line.strip() == b"end_header":
+                cloud = np.fromfile(stream, dtype=dtype)
+                return np.column_stack([cloud[axis] for axis in "xyz"])
+    raise ValueError(f"Missing PLY header terminator in {path}")
+
+
+def draw(compare, output):
+    config = yaml.safe_load((compare / "config.resolved.yaml").read_text())
+    run = FrameRun(config["frames_run"])
+    masks, ev = config["masks"], config["evaluation"]
+    box = Box(config["roi"]["manual_box_m"])
+    maps = [load_xyz(compare / "clouds" / f"{name}.ply") for name in ("uniform", "manual")]
+    plt.rcParams["font.family"] = "Noto Sans CJK KR"
+    fig, axes = plt.subplots(2, 4, figsize=(8.5, 4.55), layout="constrained")
+    cmap = plt.get_cmap("turbo").with_extremes(bad="#e5e6e8")
+    for row, observation in enumerate((48, 108)):
+        if observation not in run.held_out:
+            raise ValueError(f"Observation {observation} is missing from CLVR hold-out views")
+        view = run.view(observation).subsample(ev["pixel_stride"])
+        observed, samples = observed_mask(view, masks["workspace_m"], masks["mask_rows"])
+        roi = np.zeros(view.shape, dtype=bool)
+        roi[samples.pixels] = box.contains(samples.xyz)
+        vs, us = np.nonzero(roi)
+        pad = 16
+        region = (slice(max(vs.min() - pad, 0), vs.max() + pad), slice(max(us.min() - pad, 0), us.max() + pad))
+        lo, hi = np.quantile(view.depth[roi], [0.02, 0.98]) + [-.04, .08]
+        tinted = view.rgb.astype(float) / 255
+        tinted[roi] = .45 * tinted[roi] + .55 * np.array([1, .75, 0])
+        axes[row, 0].imshow(tinted[region])
+        axes[row, 0].set_ylabel(f"CLVR {observation}번", fontsize=9)
+        panels = [np.where(observed, view.depth, np.nan)]
+        panels.extend(zbuffer(xyz, view.pose, view.k, view.shape, ev["splat_px"]) for xyz in maps)
+        for col, depth in enumerate(panels, 1):
+            depth = np.where(np.isfinite(depth) & (depth > 0), depth, np.nan)
+            image = axes[row, col].imshow(depth[region], cmap=cmap, vmin=lo, vmax=hi)
+            axes[row, col].contour(roi[region], [.5], colors="#18232c", linewidths=.4)
+        colorbar = fig.colorbar(image, ax=list(axes[row, 1:]), fraction=.025, pad=.018, label="m")
+        colorbar.ax.tick_params(labelsize=8)
+    titles = ("RGB · 노랑은 평가 ROI", "관측 depth", "A 균일 재투영", "B 수동 ROI 재투영")
+    for ax, title in zip(axes[0], titles, strict=True):
+        ax.set_title(title, fontsize=10)
+    for ax in axes.flat:
+        ax.set(xticks=[], yticks=[])
+    fig.savefig(output, dpi=170, facecolor="white")
+    plt.close(fig)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("compare", type=Path)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    draw(args.compare, args.output)

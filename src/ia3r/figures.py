@@ -4,6 +4,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import numpy as np  # noqa: E402
+from droid_fusion.geometry import plot_bounds  # noqa: E402
 from matplotlib import pyplot as plt  # noqa: E402
 from matplotlib.patches import Rectangle  # noqa: E402
 
@@ -45,11 +46,12 @@ def _draw_roi(ax, roi, view, color, label):
 
 def _cloud(ax, xyz, rgb, view, workspace):
     i, j, xlabel, ylabel = AXES[view]
+    bounds = plot_bounds(workspace, xyz)
     xyz, rgb = _thin(xyz, rgb)
     order = np.argsort(xyz[:, 2] if view == "top" else -xyz[:, 1])
     ax.scatter(xyz[order, i], xyz[order, j], c=rgb[order] / 255, s=.4, linewidths=0, rasterized=True)
-    ax.set_xlim(workspace[i], workspace[i + 3])
-    ax.set_ylim(workspace[j], workspace[j + 3])
+    ax.set_xlim(bounds[:, i])
+    ax.set_ylim(bounds[:, j])
     ax.set_aspect("equal")
     ax.set_xlabel(xlabel)
     ax.set_ylabel(ylabel)

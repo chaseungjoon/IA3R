@@ -87,7 +87,7 @@ def _fmt(value, spec):
 
 
 def _markdown(rows, skipped, path_info, config, budget):
-    lines = ["# IA3R CLVR comparison", "",
+    lines = ["# IA3R matched-budget comparison", "",
              f"Target budget: {budget['target_points']:,} points (uniform {budget['reference_voxel_m'] * 1000:g} mm), "
              f"tolerance ±{budget['tolerance'] * 100:g}%. Shared inner voxel: "
              f"{_fmt(budget['inner_voxel_m'] and budget['inner_voxel_m'] * 1000, 'g')} mm. "

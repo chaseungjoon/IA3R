@@ -46,6 +46,18 @@ def test_compare_requires_an_evaluation_roi(synthetic_run):
         compare(synthetic_run, ["test"])
 
 
+def test_open_workspace_preserves_raised_surface_in_fusion_and_evaluation(synthetic_run):
+    synthetic_run["masks"]["workspace_m"] = [-0.4, -0.3, None, 0.4, 0.3, None]
+    synthetic_run["methods"] = ["uniform", "manual"]
+    synthetic_run["roi"]["manual_box_m"] = [0.04, -0.06, 0.03, 0.11, 0.06, 0.09]
+    _, uncapped = compare(cfg.validate(synthetic_run), ["test"])
+    synthetic_run["masks"]["workspace_m"][-1] = 0.04
+    _, capped = compare(cfg.validate(synthetic_run), ["test"])
+    assert uncapped["methods"]["uniform"]["points"] > capped["methods"]["uniform"]["points"]
+    assert uncapped["methods"]["manual"]["roi_pixels"] > 0
+    assert capped["methods"]["uniform"]["roi_pixels"] == 0
+
+
 def test_memory_conditions_run_in_fresh_processes(synthetic_run):
     output, results = run_all(synthetic_run, ["test"])
     by_name = {r["condition"]: r for r in results}
@@ -82,6 +94,8 @@ def test_config_inheritance_and_validation():
     root = Path(__file__).resolve().parents[1] / "configs"
     config = cfg.load(root / "clvr_reproduce_1130.yaml")
     assert config["frames_run"] == "baseline/outputs/clvr_final"
+    assert config["masks"]["workspace_m"][2::3] == [-0.12, 0.16]
+    assert cfg.load(root / "clvr.yaml")["masks"]["workspace_m"][2::3] == [None, None]
     assert config["masks"]["pixel_stride"] == 2 and config["masks"]["mask_rows"] == [0.0, 0.73]
     assert config["evaluation"]["pixel_stride"] == 1 and config["budget"]["reference_voxel_m"] == 0.005
     with pytest.raises(ValueError, match="manual_box_m"):
