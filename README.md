@@ -71,18 +71,34 @@ All `ia3r` commands default to `--config configs/clvr.yaml`. Each one writes a n
 
 The minimum deliverable for the meeting is A ↔ B. To run only those two, set `methods: [uniform, manual]`.
 
+## Multi-episode meeting run
+
+[The updated meeting report](docs/meeting/IA3R_meeting.pdf) uses the native DROID episodes and fusion-only box
+annotations in [the cohort config](configs/meeting_episodes.yaml). The study runs stereo preparation,
+matched-budget comparison, memory measurement, and the original CLVR mask as a historical check.
+
+```bash
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run --locked python scripts/run_meeting_experiment.py
+```
+
+The run writes `study.json`, `per_episode.csv`, `per_frame.csv`, and the source manifests and plots under
+`outputs/ia3r/meeting_uncapped/study` (or its next numbered directory). Use `--reuse-frames <frames-root>` to
+reuse prepared data from a matching run. To reprint the report, open `docs/meeting/meeting.html` in Chrome and
+use the document's print layout. The figure scripts take an output PNG path, and `ab_fig.py` also takes the
+original CLVR episode's uncapped `compare` directory as its first argument.
+
 ## Method summary
 
 | Item | Rule |
 | --- | --- |
 | Input | Baseline `frames/*.npz`: rectified left RGB, metric axial depth (m, NaN = invalid), K. `camera_poses.npz` supplies `T_B_C = FK(q) @ T_E_C`. `frame_selection.csv` supplies the fusion and held-out split. |
-| Masks | Valid depth, rows in `[0, 0.73)` of the image, and the 11/30 tabletop AABB in the base frame. The same masks apply to every map and to the evaluation. Pixels are back-projected at `masks.pixel_stride` (default 1). |
+| Masks | Valid depth, rows in `[0, 0.73)` of the image, and the base-frame workspace's X/Y bounds. The workspace uses `null` for open Z bounds. The historical reproduction config restores the 11/30 Z bounds. The same masks apply to every map and to the evaluation. Pixels are back-projected at `masks.pixel_stride` (default 1). |
 | A · uniform | 5 mm voxels on a grid anchored at the base origin. Each voxel stores the mean XYZ and RGB of its points. Its point count is the budget. |
 | B · manual | A base-frame box around the cup and the approach space, chosen from the accumulated fusion cloud. |
 | C · path | A tube around the executed TCP path (`panda_link8` + `tcp_offset_m`) from the first fusion observation to the first gripper change. Radius = gripper width / 2 + margin. This path is the **offline oracle** (the executed future trajectory) and is labeled as such. |
 | D · shifted path | C translated sideways by `shift_m`, perpendicular to the approach in the xy plane. Same radius, same budget. |
 | Budget | Each point goes to exactly one side of its map's ROI: inside (inner voxel) or outside (outer voxel). All adaptive maps share one inner voxel: the first candidate in `inner_voxel_candidates_m` for which every map reaches the budget within ±5% with outer voxel ≤ `max_outer_voxel_m`. The outer voxel is found by bisection. A map that misses the budget is reported, not dropped. |
-| Evaluation | Each map is reprojected into every held-out view with the same K, FK pose, z-buffer (nearest depth wins) and splat. The evaluation ROI is fixed for all methods (`roi.evaluation`, default the manual box). Metrics: ROI coverage, ROI MAE, MAE on pixels covered by every map (common pixels), outside-ROI coverage, points, map bytes and peak RSS. A whole-workspace check with the 11/30 rule is reported alongside. |
+| Evaluation | Each map is reprojected into every held-out view with the same K, FK pose, z-buffer (nearest depth wins) and splat. The evaluation ROI is fixed for all methods (`roi.evaluation`, default the manual box). Metrics include ROI coverage, ROI MAE, MAE on pixels covered by every map, outside-ROI coverage, and the fraction of observed ROI pixels where the map is over 30 mm farther away. A whole-workspace check with the 11/30 evaluation rule is reported alongside. |
 
 The units are meters throughout. `T_A_B` maps coordinates from frame B into frame A. The base frame is `panda_link0`.
 

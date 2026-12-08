@@ -18,6 +18,7 @@ import yaml
 from .acquire import BUCKET, PublicStore, parse_uri
 from .artifacts import code_identity, create_run, logger_for_run, save_json
 from .droid_io import Episode
+from .geometry import workspace_bounds
 from .experiment import run_episode
 from .svo import inspect_svo, video_info
 
@@ -75,9 +76,7 @@ def _settings(args):
         or config["threads"] < 1 or config["max_points"] < 1 or config["splat_px"] < 0
         or config["max_receive_skew_ms"] < 0 or config["min_overlap_pixels"] < 1):
         raise ValueError("Invalid frame, thread, evaluation, synchronization or point limit")
-    roi = np.asarray(config["overrides"].get("roi", config["roi"])).reshape(2, 3)
-    if not np.isfinite(roi).all() or np.any(roi[0] >= roi[1]):
-        raise ValueError("ROI must provide finite min bounds below max bounds along all three axes")
+    workspace_bounds(config["overrides"].get("roi", config["roi"]))
     if config["device"] != "cpu" or config["stereo_backend"] != "sgbm":
         raise ValueError("Available baseline is --device cpu --stereo-backend sgbm")
     return config

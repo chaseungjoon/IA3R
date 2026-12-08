@@ -7,7 +7,7 @@ from matplotlib.ticker import MaxNLocator
 import cv2
 import numpy as np
 
-from .geometry import apply, pose_error
+from .geometry import apply, plot_bounds, pose_error
 
 
 def _save(fig, path):
@@ -93,7 +93,7 @@ def trajectory(path, frames, diagnostics):
 
 
 def cloud_panels(path, clouds, bounds, *, frame_colors=False, title=None):
-    bounds = np.asarray(bounds).reshape(2,3)
+    bounds = plot_bounds(bounds, np.concatenate([cloud.xyz for cloud in clouds.values()]))
     fig = plt.figure(figsize=(4.0 * len(clouds), 4.3), layout="constrained")
     if title:
         fig.suptitle(title)

@@ -72,6 +72,39 @@ def project(points, k):
     return uvw[:, :2] / uvw[:, 2, None], points[keep, 2], keep
 
 
+def workspace_bounds(roi):
+    """Resolve null workspace bounds to unbounded axes for geometric operations."""
+    values = np.asarray(roi, dtype=object)
+    if values.shape != (6,):
+        raise ValueError("Workspace must provide six bounds [xmin, ymin, zmin, xmax, ymax, zmax]")
+    given = np.array([value is not None for value in values])
+    bounds = values.astype(float)
+    if not np.isfinite(bounds[given]).all():
+        raise ValueError("Workspace bounds must be finite numbers or null")
+    bounds[:3] = np.where(given[:3], bounds[:3], -np.inf)
+    bounds[3:] = np.where(given[3:], bounds[3:], np.inf)
+    bounds = bounds.reshape(2, 3)
+    if np.any(bounds[0] >= bounds[1]):
+        raise ValueError("Workspace min bounds must be below max bounds")
+    return bounds
+
+
 def in_bounds(points, roi):
     roi = np.asarray(roi).reshape(2, 3)
+    if roi.dtype == object:
+        roi = workspace_bounds(roi.ravel())
+        return (np.isfinite(points) & (points >= roi[0]) & (points <= roi[1])).all(axis=1)
     return ((points >= roi[0]) & (points <= roi[1])).all(axis=1)
+
+
+def plot_bounds(roi, xyz):
+    """Fill open workspace bounds with observed extents for display only."""
+    bounds = workspace_bounds(roi)
+    if np.isfinite(bounds).all():
+        return bounds
+    if len(xyz):
+        extents = np.stack((xyz.min(axis=0) - .01, xyz.max(axis=0) + .01))
+    else:
+        extents = np.stack((np.where(np.isfinite(bounds[1]), bounds[1] - .01, -.01),
+                            np.where(np.isfinite(bounds[0]), bounds[0] + .01, .01)))
+    return np.where(np.isfinite(bounds), bounds, extents)

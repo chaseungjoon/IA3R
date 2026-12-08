@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import yaml
+from droid_fusion.geometry import workspace_bounds
 
 METHODS = ("uniform", "manual", "path", "shifted_path")
 ADAPTIVE = ("manual", "path", "shifted_path")
@@ -45,7 +46,8 @@ def validate(config):
         if key not in config:
             raise ValueError(f"Config is missing '{key}'")
     masks = config["masks"]
-    masks["workspace_m"] = box(masks["workspace_m"], "masks.workspace_m")
+    bounds = workspace_bounds(masks["workspace_m"]).ravel()
+    masks["workspace_m"] = [float(value) if np.isfinite(value) else None for value in bounds]
     rows = masks.get("mask_rows")
     if rows is not None and not 0 <= rows[0] < rows[1] <= 1:
         raise ValueError("masks.mask_rows must satisfy 0 <= lo < hi <= 1")
