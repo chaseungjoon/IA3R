@@ -10,6 +10,8 @@ dependencies = [
     "scipy>=1.14",
     "matplotlib>=3.9",
     "PyYAML>=6.0",
+    "pyarrow>=17",
+    "requests>=2.32",
 ]
 
 [project.scripts]

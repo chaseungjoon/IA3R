@@ -16,9 +16,12 @@ PLAN.md                         research plan (SNU-VGI, 12/02)
 configs/clvr.yaml               IA3R experiment: masks, budget, ROIs, evaluation
 configs/clvr_reproduce_1130.yaml   sanity check against the archived 11/30 run
 configs/baseline_clvr_native.yaml  baseline settings for native 1280x720 frames
+configs/scenario_a_*.yaml, configs/baseline_scenario_a.yaml   scenario A cohort and baseline study
 scripts/bootstrap.sh            install the locked workspace
 scripts/prepare_frames.sh       baseline run → outputs/frames/clvr_native
-src/ia3r/                       frames · roi · sampling · evaluate · memory · experiment · figures · cli
+scripts/{select,download}_scenario_a.py, scripts/run_scenario_a_baseline.py   scenario A pipeline
+src/ia3r/                       frames · roi · sampling · evaluate · memory · experiment · figures · cli ·
+                                droid_index · baseline_study
 tests/                          synthetic end-to-end and unit tests
 docs/ARCHITECTURE.md            data flow and design decisions (PLAN.md §4)
 baseline/                       11/30 droid-fusion code, report, data cache and outputs
@@ -86,6 +89,29 @@ The run writes `study.json`, `per_episode.csv`, `per_frame.csv`, and the source 
 reuse prepared data from a matching run. To reprint the report, open `docs/meeting/meeting.html` in Chrome and
 use the document's print layout. The figure scripts take an output PNG path, and `ab_fig.py` also takes the
 original CLVR episode's uncapped `compare` directory as its first argument.
+
+## Scenario A · uniform-map baseline
+
+Scenario A covers taking a tool or utensil out of a holder (PLAN.md §7–8). Selection, download and the baseline study are scripted:
+
+```bash
+uv run python scripts/select_scenario_a.py      # → configs/scenario_a_episodes.yaml
+uv run python scripts/download_scenario_a.py    # → data/droid/{raw/1.0.1,lerobot}, scenario_a_download.json
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run python scripts/run_scenario_a_baseline.py --jobs 6
+```
+
+- **Selection.** The task rule (`ia3r.droid_index`) gives 59 LeRobot `cadene/droid` tasks and 62 episodes.
+  - Each episode is matched to a DROID Raw 1.0.1 folder in three steps: its task string is looked up in the `KarlP/droid` annotations, the raw `trajectory_length` must be one longer than the LeRobot length, and the LeRobot `observation.state` must equal the raw cartesian and gripper states.
+  - 41 episodes resolve this way. The other 21 have no folder in Raw 1.0.1 (most are ILIAD/IRIS IDs absent from the release) and stay LeRobot-only.
+- **Download.** Every resolved episode's raw folder is mirrored in full: `trajectory.h5`, the wrist and exterior SVO (stereo), and the mono and stereo MP4s.
+  - The downloader also fetches the Stereolabs `SN<serial>.conf` for all three cameras and the LeRobot parquet and videos of all 62 episodes.
+  - Reruns skip files that are already complete.
+- **Study.** Settings are in `configs/scenario_a_baseline.yaml` and `configs/baseline_scenario_a.yaml`.
+  - droid-fusion builds native 1280×720 wrist RGB-D frames and FK poses for every observation of the approach window: after the stereo calibration frames, up to 4 observations before the first gripper change. Every 5th frame is held out.
+  - `ia3r.baseline_study` then writes one base-frame PLY per frame and the growth of the fused map.
+  - It also writes the uniform 5 mm map, a dense 2 mm reference map from the same frames, and a voxel sweep.
+  - Each map gets held-out reprojection coverage and MAE over the whole masked workspace, nearest-neighbor distances to the reference, and bytes.
+  - Cohort tables are `episodes.csv`, `maps.csv`, `per_frame.csv`, `study.json` and `summary.md` under `outputs/scenario_a/baseline[_NN]`.
 
 ## Method summary
 

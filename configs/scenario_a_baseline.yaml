@@ -1,0 +1,18 @@
+# Scenario-A uniform-map baseline (scripts/run_scenario_a_baseline.py). Workspace and row mask come from the
+# droid-fusion config so the frames and every map share one mask.
+baseline_config: configs/baseline_scenario_a.yaml
+episodes: configs/scenario_a_episodes.yaml
+raw_root: data/droid/raw/1.0.1
+output: outputs/scenario_a/baseline
+
+maps:
+  uniform_voxel_m: 0.005     # the baseline map (PLAN.md §8.2)
+  reference_voxel_m: 0.002   # dense reference from the same fusion frames
+  sweep_voxel_m: [0.0035, 0.01, 0.02]
+
+frame_clouds: true           # write one base-frame PLY per wrist frame (~10 MB each at 1280x720)
+
+evaluation:
+  pixel_stride: 2            # held-out frames on a 640x360 grid
+  splat_px: 1
+  min_pixels: 50
