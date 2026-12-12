@@ -1,0 +1,113 @@
+# Scenario-A episode table (PLAN.md §8.1, §8.3 next step 1). scripts/annotate_scenario_a_episodes.py measures
+# every geometric column from trajectory.h5, FK and the baseline frames/maps. The columns below are read from the
+# wrist and ext1 MP4s with one fixed rubric:
+#   target      object the task removes from the holder (scenario A target; earlier/later objects are noted)
+#   holder      holder type
+#   neighbours  tools around the target in the holder: 적음 (≤2) / 여러 개 (3–4) / 밀집 (≥5)
+#   part        part between the pads at target_close, read at the close and after the lift: 손잡이 / 목 / 머리.
+#               If the handle/head boundary cannot be told apart in the video: 확인 보류.
+#   target_close  close that lifts the target out of the holder (default: the first close)
+#   first_attempt observed outcome of earlier closes when they did not lift the target
+settings:
+  tcp_offset_m: 0.144          # Robotiq 2F-85 pad centre below panda_link8 (≈0.130 m gripper + 0.014 m coupling)
+  pad_box_m: [0.022, 0.085, 0.0375]  # pad width (link8 x), max opening (y = closing axis), pad length (z)
+  approach_m: 0.01             # approach start: TCP moved more than this from observation 0
+  close_above: 0.5             # gripper closed when g > 0.5 ...
+  open_below: 0.3              # ... and open again only when g < 0.3 (47690 dips to 0.48 while holding)
+  min_points: 20               # occlusion clears at the first window frame with ≥ this many own points in the box
+  window_mismatch_frames: 20   # target close later than the first gripper change by more than this
+episodes:
+  05716-iprl: {target: 나무 뒤집개, holder: 금속 원통 꽂이, neighbours: 밀집, part: 확인 보류}
+  06255-iris: {target: 검은 숟가락, holder: 검은 상자형 꽂이, neighbours: 적음, part: 손잡이}
+  07018-iris: {target: 숟가락, holder: 회색 철망 수저통, neighbours: 여러 개, part: 손잡이}
+  10744-iprl:
+    target: 뒤집개
+    holder: 금속 원통 꽂이
+    neighbours: 밀집
+    part: 확인 보류
+    target_close: 141
+    first_attempt: 첫 닫힘에서 손잡이를 쥐었으나 들지 못하고 다시 열림. 도구는 꽂이에 남음
+  13335-iris: {target: 은색 숟가락, holder: 회색 철망 수저통, neighbours: 여러 개, part: 확인 보류}
+  15007-iris: {target: 나무 숟가락, holder: 금속 원통 꽂이, neighbours: 여러 개, part: 손잡이}
+  16132-iprl:
+    target: 버터나이프
+    holder: 검은 상자형 꽂이
+    neighbours: 적음
+    part: 확인 보류
+    target_close: 227
+    first_attempt: 첫 닫힘에서 칼 끝을 잡고 조금 들었다가 놓쳐 꽂이로 떨어짐
+  16833-iprl: {target: 나무 숟가락, holder: 금속 원통 꽂이, neighbours: 밀집, part: 확인 보류}
+  17161-rad: {target: 병 솔, holder: 아크릴 컵 꽂이, neighbours: 여러 개, part: 목, note: 솔 바로 아래를 잡음}
+  21044-iprl:
+    target: 나무 뒤집개
+    holder: 금속 원통 꽂이
+    neighbours: 밀집
+    part: 손잡이
+    target_close: 152
+    first_attempt: 첫 닫힘에서 머리가 둥근 다른 나무 도구를 들었다가 꽂이에 다시 꽂고 놓음. 오파지 의심, 확인 보류
+  22095-iris: {target: 나무 뒤집개, holder: 플라스틱 조리도구 통, neighbours: 여러 개, part: 손잡이}
+  23489-iprl: {target: 포크, holder: 검은 상자형 꽂이, neighbours: 적음, part: 손잡이}
+  24056-iprl:
+    target: 부엌칼
+    holder: 검은 슬롯 칼꽂이
+    neighbours: 적음
+    part: 손잡이
+    target_close: 405
+    first_attempt: 세 번 모두 칼이 손가락 사이에 있었으나 들지 못하고 다시 열림
+  25413-iris: {target: 포크, holder: 회색 철망 수저통, neighbours: 여러 개, part: 확인 보류}
+  25600-iris: {target: 검은 숟가락, holder: 검은 상자형 꽂이, neighbours: 적음, part: 손잡이}
+  29499-iris: {target: 검은 숟가락, holder: 검은 상자형 꽂이, neighbours: 적음, part: 손잡이}
+  30101-iprl: {target: 나무 숟가락, holder: 금속 원통 꽂이, neighbours: 밀집, part: 확인 보류}
+  31504-rad: {target: 포크, holder: 파란 수저 트레이(세움), neighbours: 적음, part: 손잡이}
+  32270-tri:
+    target: 은색 나이프
+    holder: 서랍 수저 트레이(눕힘)
+    neighbours: 밀집
+    part: 손잡이
+    target_close: 191
+    first_attempt: 첫 닫힘 뒤 팔이 올라갔으나 아무것도 잡히지 않음
+  32417-iprl: {target: 버터나이프, holder: 검은 상자형 꽂이, neighbours: 적음, part: 손잡이, note: 이어서 포크}
+  32728-iris: {target: 포크, holder: 검은 상자형 꽂이, neighbours: 여러 개, part: 확인 보류}
+  34316-iris: {target: 가장 긴 빨간 공구, holder: 페그보드 공구 거치대, neighbours: 밀집, part: 손잡이}
+  35768-iris: {target: 포크, holder: 검은 상자형 꽂이, neighbours: 여러 개, part: 손잡이}
+  35779-iliad: {target: 드라이버, holder: 나무 장난감 공구함, neighbours: 적음, part: 손잡이}
+  37621-iris: {target: 플라스틱 포크, holder: 검은 상자형 꽂이, neighbours: 여러 개, part: 손잡이}
+  45487-iprl:
+    target: 뒤집개
+    holder: 금속 원통 꽂이
+    neighbours: 밀집
+    part: 확인 보류
+    target_close: 140
+    first_attempt: 첫 닫힘에서 들지 못하고 다시 열림. 도구는 꽂이에 남음
+    note: 이어서 숟가락
+  46523-tri:
+    target: 수저
+    holder: 건조대 수저통
+    neighbours: 밀집
+    part: 확인 보류
+    target_close: 193
+    first_attempt: 첫 닫힘 뒤 팔이 올라갔으나 아무것도 잡히지 않음
+  47690-rad: {target: 버터나이프, holder: 파란 수저 트레이(세움), neighbours: 여러 개, part: 손잡이, note: 먼저 트레이를 앞으로 밂}
+  58737-iris: {target: 포크, holder: 검은 상자형 꽂이, neighbours: 적음, part: 손잡이}
+  59895-iris: {target: 투명 국자, holder: 검은 상자형 꽂이, neighbours: 적음, part: 손잡이}
+  60561-iris: {target: 나무 뒤집개, holder: 플라스틱 조리도구 통, neighbours: 여러 개, part: 손잡이}
+  61324-iris: {target: 투명 숟가락, holder: 검은 상자형 꽂이, neighbours: 적음, part: 확인 보류, note: 이어서 국자와 꽂이}
+  66599-iris: {target: 포크, holder: 검은 상자형 꽂이, neighbours: 여러 개, part: 손잡이}
+  68282-iris: {target: 검은 숟가락, holder: 검은 상자형 꽂이, neighbours: 적음, part: 손잡이}
+  72630-iris: {target: 투명 숟가락, holder: 검은 상자형 꽂이, neighbours: 적음, part: 손잡이}
+  72928-rad: {target: 은색 국자, holder: 원통형 꽂이, neighbours: 밀집, part: 목, note: 국자 머리 바로 위를 잡음. 이어서 두 번째 도구}
+  75100-iprl: {target: 뒤집개, holder: 금속 원통 꽂이, neighbours: 밀집, part: 손잡이}
+  80783-tri:
+    target: 숟가락
+    holder: 건조대 수저통
+    neighbours: 여러 개
+    part: 손잡이
+    target_close: 103
+    first_attempt: 첫 닫힘이 끝까지 닫힘(빈 닫힘). 숟가락이 손가락 앞에 있었음
+  81018-iris:
+    target: 숟가락
+    holder: 검은 철망 수저통
+    neighbours: 여러 개
+    part: 확인 보류
+    target_close: 355
+    note: 첫 닫힘은 조리대 위 포크(거치대 밖), 마지막 닫힘은 수저통 자체

@@ -47,7 +47,8 @@ def validate(config):
             raise ValueError(f"Config is missing '{key}'")
     masks = config["masks"]
     bounds = workspace_bounds(masks["workspace_m"]).ravel()
-    masks["workspace_m"] = [float(value) if np.isfinite(value) else None for value in bounds]
+    if not isinstance(masks["workspace_m"], dict):
+        masks["workspace_m"] = [float(value) if np.isfinite(value) else None for value in bounds]
     rows = masks.get("mask_rows")
     if rows is not None and not 0 <= rows[0] < rows[1] <= 1:
         raise ValueError("masks.mask_rows must satisfy 0 <= lo < hi <= 1")

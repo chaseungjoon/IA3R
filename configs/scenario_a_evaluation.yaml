@@ -1,0 +1,28 @@
+# Fixed evaluation region per scenario-A episode (PLAN.md §8.3 next step 2), used unchanged for every map.
+# scripts/define_scenario_a_eval_regions.py builds it from FK and the episode table; nothing is drawn by hand.
+#   contact  box between the open Robotiq pads at the target close (pad centre and pad box from the labels file)
+#   passage  the open-gripper envelope at every observation from the input-window start to the target close,
+#            each box grown by passage_margin_m on every side
+#   region   contact ∪ passage; metrics are also reported for each part
+# The region uses the target-close pose and the executed approach, so it is for evaluation only: an ROI built
+# from the same information is an offline oracle (PLAN.md §8.2).
+labels: configs/scenario_a_episode_labels.yaml       # tcp_offset_m (pad centre) and pad_box_m
+episode_table: outputs/scenario_a/episode_table/episodes.csv
+baseline: outputs/scenario_a/baseline_01
+# Window-mismatch episodes use the run on the window ending just before the target close (A).
+target_window_baseline: outputs/scenario_a/target_window
+output: outputs/scenario_a/eval_regions
+
+gripper:
+  # Open Robotiq 2F-85 outer envelope in panda_link8 (m): x = finger width, y = closing axis, z = approach.
+  # Measured from the MuJoCo Menagerie robotiq_2f85 model (BSD-2, derived from the ros-industrial URDF) at
+  # full opening: ±74.1 mm along the closing axis, ±37.5 mm across, 160.3 mm from the mount face to the pad
+  # tips. z is placed so that the pad centre sits at tcp_offset_m (0.144 m); the top lands at 0.163 m,
+  # the manual's maximum height. The same model gives the 85 mm pad gap and 22 × 37.5 mm pads of pad_box_m.
+  open_envelope_lo_m: [-0.0375, -0.0741, 0.0025]
+  open_envelope_hi_m: [0.0375, 0.0741, 0.1628]
+passage_margin_m: 0.02   # same margin as the CLVR path ROI (configs/clvr.yaml)
+
+evaluation:              # held-out pixel rule of the baseline study
+  pixel_stride: 2
+  min_pixels: 50         # a held-out frame counts for a region only with at least this many observed pixels

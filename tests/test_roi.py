@@ -1,6 +1,6 @@
 import numpy as np
 
-from ia3r.roi import Box, Tube, gripper_close_observation, lateral_shift, simplify
+from ia3r.roi import Box, PoseBoxes, Tube, Union, gripper_close_observation, lateral_shift, simplify
 
 
 def test_tube_contains_points_within_radius_of_any_segment():
@@ -29,3 +29,14 @@ def test_gripper_close_is_first_change_after_start():
 def test_box_bounds_are_inclusive():
     box = Box([0, 0, 0, 1, 1, 1])
     np.testing.assert_array_equal(box.contains([[1, 1, 1], [1.01, 0.5, 0.5]]), [True, False])
+
+
+def test_pose_boxes_follow_each_pose_frame():
+    turn = np.eye(4)
+    turn[:3, :3] = [[0, -1, 0], [1, 0, 0], [0, 0, 1]]  # 90° about z: local x → base y
+    turn[:3, 3] = [1, 0, 0]
+    boxes = PoseBoxes([np.eye(4), turn], [-0.1, -0.01, 0], [0.1, 0.01, 0.05])
+    points = [[0.09, 0, 0.02], [0, 0.05, 0.02], [1, 0.09, 0.02], [1.09, 0, 0.02], [0, 0, 0.06]]
+    np.testing.assert_array_equal(boxes.contains(points), [True, False, True, False, False])
+    union = Union(dict(a=boxes, b=Box([-1, -1, 0.055, 1, 1, 0.07])))
+    np.testing.assert_array_equal(union.contains(points), [True, False, True, False, True])

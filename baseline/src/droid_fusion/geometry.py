@@ -72,8 +72,25 @@ def project(points, k):
     return uvw[:, :2] / uvw[:, 2, None], points[keep, 2], keep
 
 
+def workspace_sphere(roi):
+    """Return (center, radius) for a spherical workspace {center_m: [x, y, z], radius_m: r}, else None."""
+    if not isinstance(roi, dict):
+        return None
+    if set(roi) != {"center_m", "radius_m"}:
+        raise ValueError("A spherical workspace needs exactly center_m [x, y, z] and radius_m")
+    center = np.asarray(roi["center_m"], dtype=float)
+    radius = float(roi["radius_m"])
+    if center.shape != (3,) or not np.isfinite(center).all() or not np.isfinite(radius) or radius <= 0:
+        raise ValueError("Spherical workspace needs a finite 3D center_m and a positive radius_m")
+    return center, radius
+
+
 def workspace_bounds(roi):
-    """Resolve null workspace bounds to unbounded axes for geometric operations."""
+    """Axis-aligned bounds of the workspace: null box bounds become unbounded axes; a sphere gives its AABB."""
+    sphere = workspace_sphere(roi)
+    if sphere is not None:
+        center, radius = sphere
+        return np.stack((center - radius, center + radius))
     values = np.asarray(roi, dtype=object)
     if values.shape != (6,):
         raise ValueError("Workspace must provide six bounds [xmin, ymin, zmin, xmax, ymax, zmax]")
@@ -90,6 +107,11 @@ def workspace_bounds(roi):
 
 
 def in_bounds(points, roi):
+    sphere = workspace_sphere(roi)
+    if sphere is not None:
+        center, radius = sphere
+        points = np.asarray(points)
+        return np.isfinite(points).all(axis=1) & (np.square(points - center).sum(axis=1) <= radius * radius)
     roi = np.asarray(roi).reshape(2, 3)
     if roi.dtype == object:
         roi = workspace_bounds(roi.ravel())

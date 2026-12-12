@@ -1,0 +1,68 @@
+# Scenario-A uniform vs ROI comparison at a matched point budget (PLAN.md §8.3 next steps 3–4).
+# scripts/compare_scenario_a_roi.py reads the fixed evaluation regions of configs/scenario_a_evaluation.yaml and
+# the frames of the baseline runs (target-window run for window-mismatch episodes). Every setting below was
+# confirmed before the run; nothing is tuned per episode.
+evaluation_config: configs/scenario_a_evaluation.yaml
+eval_regions: outputs/scenario_a/eval_regions
+output: outputs/scenario_a/comparison
+
+split:                 # held-out re-selection (step 4), over the observations of the input window
+  every: 10            # the middle observation of every block of 10 is held out ...
+  gap: 2               # ... and the 2 observations on each side are used by neither split
+
+self_filter:
+  # Each frame sees the open fingertips above the row mask, often with wrong depth at the 0.15 m stereo minimum.
+  # Every view (fusion and held-out) marks the image silhouette of these boxes, grown by grow_m, invalid; the
+  # proximal boxes over-cover the pad gap and the palm is beside the camera, so only the distal fingers are used.
+  # Before fusion, points inside the whole open body (boxes below) at the frame's own pose, grown by grow_m, are
+  # also removed from every map's input.
+  silhouette_parts: [distal_left, distal_right]
+  grow_m: 0.01
+
+free_space:
+  # Close-range stereo artifacts: points that the reference map places inside the gripper body along the real
+  # (collision-free) approach are seen through by other fusion views 77% of the time, other points 8% (median
+  # over 39 episodes). Every map's input drops points that at least min_views fusion views (gap or more
+  # observations from the point's own frame) see more than margin_m behind, when those outnumber the views
+  # whose depth agrees within margin_m.
+  margin_m: 0.02
+  min_views: 2
+  gap: 3
+
+gripper_body:
+  # Open Robotiq 2F-85 collision body in panda_link8 (m), measured from the MuJoCo Menagerie robotiq_2f85 mesh
+  # (pinch site at link8 z = 0.1583). Finger boxes split at the knuckle: proximal links reach in to 7.2 mm from
+  # the centre, the distal links and pads only to the 42.6 mm pad faces.
+  palm:            [[-0.0375, -0.0424, 0.0025], [0.0375, 0.0424, 0.1033]]
+  proximal_right:  [[-0.0195,  0.0072, 0.0482], [0.0195,  0.0741, 0.1183]]
+  proximal_left:   [[-0.0195, -0.0741, 0.0482], [0.0195, -0.0072, 0.1183]]
+  distal_right:    [[-0.0135,  0.0426, 0.1183], [0.0135,  0.0741, 0.1628]]
+  distal_left:     [[-0.0135, -0.0741, 0.1183], [0.0135, -0.0426, 0.1628]]
+
+rois:
+  contact_margin_m: 0.02  # contact ROI: pad box at the target close grown by this (grasp pose given)
+  # approach ROI: the evaluation passage itself (offline oracle upper bound)
+  shift_m: 0.12           # controls: same ROI translated horizontally, perpendicular to the approach (CLVR)
+
+budget:
+  uniform_voxel_m: 0.005  # budget = point count of the uniform 5 mm map
+  reference_voxel_m: 0.002
+  tolerance: 0.05
+  inner_voxel_candidates_m: [0.002, 0.0025, 0.003, 0.0035, 0.004, 0.0045]  # finest one feasible for every ROI
+  max_outer_voxel_m: 0.02
+
+decisions:
+  clearance_reach_m: 0.05     # clearance is searched up to this distance from the body
+  clearance_flag_mm: 2        # |map − reference| above this counts as over- (risky) or under-estimated
+  # The recorded approach did not collide while the TCP was farther than far_from_grasp_m from its grasp position
+  # (contact with the holder or neighbours is possible only near the grasp). A map that puts points more than
+  # penetration_tolerance_mm inside the body there gives a false collision verdict for that pose.
+  far_from_grasp_m: 0.10
+  penetration_tolerance_mm: 5
+  width_percentiles: [2, 98]  # handle width = spread of the points between the pads along the closing axis
+  # Pad gap (mm) of the Menagerie model against the normalised gripper position g (ctrl = 255 g):
+  gripper_gap_mm:
+    g:  [0.0, 0.078, 0.157, 0.235, 0.314, 0.392, 0.471, 0.549, 0.627, 0.706, 0.784, 0.863, 0.941, 0.98]
+    mm: [85.2, 79.3, 73.2, 66.8, 60.2, 53.4, 46.4, 39.3, 32.0, 24.7, 17.3, 9.8, 2.3, 0.0]
+  hold_band: 0.02     # held g = median g while closed within this of the close's peak
+  empty_close_g: 0.97 # held g at or above this means the pads met nothing (no width truth)

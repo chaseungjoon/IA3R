@@ -19,9 +19,9 @@ configs/baseline_clvr_native.yaml  baseline settings for native 1280x720 frames
 configs/scenario_a_*.yaml, configs/baseline_scenario_a.yaml   scenario A cohort and baseline study
 scripts/bootstrap.sh            install the locked workspace
 scripts/prepare_frames.sh       baseline run → outputs/frames/clvr_native
-scripts/{select,download}_scenario_a.py, scripts/run_scenario_a_baseline.py   scenario A pipeline
+scripts/*scenario_a*.py   scenario A pipeline (select, download, baseline, episode table, evaluation regions, ROI comparison, simulation)
 src/ia3r/                       frames · roi · sampling · evaluate · memory · experiment · figures · cli ·
-                                droid_index · baseline_study
+                                droid_index · baseline_study · decisions · sim
 tests/                          synthetic end-to-end and unit tests
 docs/ARCHITECTURE.md            data flow and design decisions (PLAN.md §4)
 baseline/                       11/30 droid-fusion code, report, data cache and outputs
@@ -98,6 +98,15 @@ Scenario A covers taking a tool or utensil out of a holder (PLAN.md §7–8). Se
 uv run python scripts/select_scenario_a.py      # → configs/scenario_a_episodes.yaml
 uv run python scripts/download_scenario_a.py    # → data/droid/{raw/1.0.1,lerobot}, scenario_a_download.json
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run python scripts/run_scenario_a_baseline.py --jobs 6
+uv run python scripts/annotate_scenario_a_episodes.py   # → outputs/scenario_a/episode_table
+# window-mismatch episodes: re-run on target windows, then fill A/B
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run python scripts/run_scenario_a_baseline.py \
+  --windows outputs/scenario_a/episode_table/target_windows.yaml --output outputs/scenario_a/target_window --jobs 6
+uv run python scripts/annotate_scenario_a_episodes.py --target-baseline outputs/scenario_a/target_window
+uv run python scripts/define_scenario_a_eval_regions.py   # → outputs/scenario_a/eval_regions
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run python scripts/compare_scenario_a_roi.py --jobs 8   # → outputs/scenario_a/comparison
+# simulation with known geometry (needs the sim group and the Menagerie gripper, see below)
+uv run python scripts/simulate_scenario_a.py --jobs 10   # → outputs/scenario_a/sim
 ```
 
 - **Selection.** The task rule (`ia3r.droid_index`) gives 59 LeRobot `cadene/droid` tasks and 62 episodes.
@@ -108,10 +117,44 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run python scripts/run_scenario_a_ba
   - Reruns skip files that are already complete.
 - **Study.** Settings are in `configs/scenario_a_baseline.yaml` and `configs/baseline_scenario_a.yaml`.
   - droid-fusion builds native 1280×720 wrist RGB-D frames and FK poses for every observation of the approach window: after the stereo calibration frames, up to 4 observations before the first gripper change. Every 5th frame is held out.
+  - The workspace is the robot's reach envelope, not a hand-picked box. It is a sphere around the shoulder (joint 2) axis at `[0, 0, 0.333]` m with radius 1.018 m: the 0.855 m maximum flange reach from the Franka datasheet plus the 0.163 m maximum Robotiq 2F-85 height. No part of the robot can touch a point outside it. Write it as `roi: {center_m: [...], radius_m: ...}` in a droid-fusion config.
   - `ia3r.baseline_study` then writes one base-frame PLY per frame and the growth of the fused map.
   - It also writes the uniform 5 mm map, a dense 2 mm reference map from the same frames, and a voxel sweep.
   - Each map gets held-out reprojection coverage and MAE over the whole masked workspace, nearest-neighbor distances to the reference, and bytes.
-  - Cohort tables are `episodes.csv`, `maps.csv`, `per_frame.csv`, `study.json` and `summary.md` under `outputs/scenario_a/baseline[_NN]`.
+  - Cohort tables are `episodes.csv`, `maps.csv`, `per_frame.csv`, `study.json` and `summary.md` under `outputs/scenario_a/baseline[_NN]`. The reach-envelope run is `outputs/scenario_a/baseline_01`. The earlier `outputs/scenario_a/baseline` used the box `[-0.1, -0.9, -0.6, 1.1, 0.9, 1.0]`.
+- **Episode table (PLAN.md §8.1).** `scripts/annotate_scenario_a_episodes.py` fills the table for the completed episodes of `baseline_01`.
+  - Video-read columns and the thresholds are in `configs/scenario_a_episode_labels.yaml`: target, holder, neighbouring tools, grasped part, target close and failed earlier closes.
+  - The script measures the rest from `trajectory.h5`, FK and the baseline frames and maps:
+    - gripper closes with their lift, the approach start and the input window
+    - the box between the Robotiq pads at the target close, with each window frame's own depth points in the box and, when the box is empty, the reason
+    - the first frame at which the box has points ("occlusion clears")
+    - 5 mm and 2 mm map points in the box
+  - Outputs are `episodes.csv`, `per_frame.csv`, `study.json`, `table.md` and `target_windows.yaml`.
+  - Window mismatch means the target close comes more than 20 observations after the first gripper change (retries, a pre-close, a different first object). Two fixes are applied to these episodes:
+    - A: `target_windows.yaml` gives a window from the previous close's reopening (g < 0.3) to the target close − 4. `run_scenario_a_baseline.py --windows` re-runs only those episodes on it. `--target-baseline` then scores the target box on that run (`a_*` columns).
+    - B: the box at the first failed close, scored against the original window (`b_*` columns).
+- **Evaluation region (PLAN.md §8.3).** `scripts/define_scenario_a_eval_regions.py` fixes one region per episode from FK and the episode table. Settings are in `configs/scenario_a_evaluation.yaml`.
+  - contact: the box between the open pads at the target close.
+  - passage: the open Robotiq 2F-85 envelope (from the MuJoCo Menagerie model) at every observation from the input-window start to the target close, grown by 2 cm.
+  - The region is contact ∪ passage, built with `ia3r.roi.gripper_region`. Window-mismatch episodes use the target-window run.
+  - Outputs are `regions.json`, `episodes.csv` (map points and held-out pixels per part), `per_frame.csv`, `summary.md` and overlays in `previews/`.
+- **ROI comparison (PLAN.md §8.3).** `scripts/compare_scenario_a_roi.py` compares maps at the uniform 5 mm point budget (±5%) on every episode. Settings are in `configs/scenario_a_comparison.yaml`.
+  - Held-out frames are re-selected with a gap (`ia3r.frames.spaced_split`): the middle observation of every 10 is held out and the 2 on each side are dropped.
+  - Input cleaning, applied to every map and to the held-out views:
+    - The body is palm and finger boxes measured from the Menagerie mesh (`ia3r.decisions.GripperBody`).
+    - Self silhouette: the distal finger boxes (+1 cm) projected through `T_E_C` are marked invalid in every view. This is depth-independent; fingertip depth is often wrong near the 0.15 m stereo minimum.
+    - Each frame's points inside the open body at its own pose (+1 cm) are removed.
+    - Free-space check (`ia3r.frames.see_through`): a point is dropped when at least 2 fusion views, 3 or more observations from its own frame, see more than 2 cm past it, and those outnumber the views that agree.
+  - Maps: uniform 5 mm, contact ROI (pad box at the target close + 2 cm), approach ROI (the evaluation passage, offline oracle), both ROIs shifted 0.12 m sideways as controls, and the 2 mm reference.
+  - Metrics: ① held-out reprojection in the region and its contact part, ② nearest-neighbour distance to the reference in the region, ③ signed clearance of the gripper body at every approach pose vs the reference, false collisions (a point > 5 mm inside the body) on the recorded approach more than 10 cm from the grasp, where it was collision-free, and the point spread between the pads vs the reference and the held gripper opening.
+  - Outputs are `maps.csv` (episode × map), `episodes.csv`, `clearance.csv`, `per_view.csv`, `summary.md` (medians, paired win/loss with sign tests) and `figures/paired_differences.png`.
+- **Simulation (PLAN.md §8.3 step 6).** `scripts/simulate_scenario_a.py` repeats the same-budget comparison in MuJoCo, where the geometry is known, and executes the chosen grasps in physics. Settings are in `configs/scenario_a_sim.yaml`; the scene module is `ia3r.sim`.
+  - Setup: `uv sync --group sim` (MuJoCo), then a sparse clone of [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) at commit `526cc497b73413ecd990200b926be9357c6e6b26` with `robotiq_2f85/` into `data/sim/menagerie`. Rendering uses EGL.
+  - Each seeded scene is a utensil crock with one free target tool and static neighbours, all boxes. The nominal grasp is the true handle grasp plus detector-like noise; ROIs are built from it. 40 wrist frames give ideal (rendered) depth and SGBM stereo depth with the DROID baseline settings, cleaned as in the ROI comparison.
+  - Maps: uniform 5 mm, contact and approach ROIs and their shifted controls at the same budget, and the 2 mm reference. Geometry metrics compare them with the true surfaces in the descent region and the true pad region.
+  - Planner (`ia3r.decisions.choose_grasp`): the same for every map and for the true surfaces. Of 525 candidates around the nominal grasp, it keeps those whose straight swept body clears every point by 2 mm and that pass `closing_check`, then maximises min(clearance, 5 mm) with ties going to the candidate nearest the nominal. The body is `Scene.hull_boxes`: exact boxes per 10 mm slice of the open gripper's collision hulls.
+  - Every choice (and the unplanned nominal) is executed: success = lifted 10 cm with both pads on the target; clean = also no other contact on the way in and the target not pushed.
+  - Outputs are `maps.csv` (scene × depth condition × map/planner), `scenes.csv`, `config.json`, `summary.md` (medians, paired sign tests, per-scene outcomes) and `figures/sim_comparison.png`. 60 scenes take about 45 min on 10 CPU workers (about 4.6 GB each).
 
 ## Method summary
 

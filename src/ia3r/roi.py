@@ -1,4 +1,4 @@
-"""3D regions of interest in the robot base frame: boxes and tubes around a gripper path."""
+"""3D regions of interest in the robot base frame: boxes, tubes around a gripper path, and gripper boxes."""
 
 from dataclasses import dataclass
 
@@ -54,6 +54,60 @@ class Tube:
 
     def describe(self):
         return dict(kind="tube", radius_m=float(self.radius), polyline_m=self.polyline.tolist())
+
+
+@dataclass(frozen=True)
+class PoseBoxes:
+    """Union of one tool-frame box [lo, hi] placed at each pose: a box at one pose, or the volume a rigid
+    gripper envelope sweeps along a sequence of poses (T_B_E, 4x4)."""
+
+    poses: np.ndarray
+    lo: np.ndarray
+    hi: np.ndarray
+
+    def __post_init__(self):
+        poses = np.asarray(self.poses, dtype=float).reshape(-1, 4, 4)
+        lo, hi = np.asarray(self.lo, dtype=float).reshape(3), np.asarray(self.hi, dtype=float).reshape(3)
+        if not len(poses) or np.any(lo >= hi):
+            raise ValueError("PoseBoxes needs at least one pose and lo < hi")
+        object.__setattr__(self, "poses", poses)
+        object.__setattr__(self, "lo", lo)
+        object.__setattr__(self, "hi", hi)
+
+    def contains(self, xyz):
+        xyz = np.asarray(xyz)
+        corners = np.array(np.meshgrid(*zip(self.lo, self.hi, strict=True), indexing="ij")).reshape(3, -1).T
+        inside = np.zeros(len(xyz), dtype=bool)
+        for pose in self.poses:
+            world = corners @ pose[:3, :3].T + pose[:3, 3]
+            candidates = np.flatnonzero(~inside & in_bounds(xyz, np.concatenate((world.min(0), world.max(0)))))
+            local = (xyz[candidates] - pose[:3, 3]) @ pose[:3, :3]
+            inside[candidates[np.all((local >= self.lo) & (local <= self.hi), axis=1)]] = True
+        return inside
+
+    def describe(self):
+        return dict(kind="pose_boxes", lo_m=self.lo.tolist(), hi_m=self.hi.tolist(), poses=len(self.poses))
+
+
+@dataclass(frozen=True)
+class Union:
+    parts: dict
+
+    def contains(self, xyz):
+        return np.logical_or.reduce([part.contains(xyz) for part in self.parts.values()])
+
+    def describe(self):
+        return dict(kind="union", parts={name: part.describe() for name, part in self.parts.items()})
+
+
+def gripper_region(ee_poses, start, target, pad_centre_m, pad_box_m, envelope_lo_m, envelope_hi_m, margin_m):
+    """Contact box between the open pads at ``target`` and the open-gripper envelope (grown by ``margin_m``)
+    swept over observations ``start..target``, both in panda_link8 coordinates (scenario A, PLAN.md §8.3)."""
+    centre, half = np.array([0.0, 0.0, pad_centre_m]), np.asarray(pad_box_m, dtype=float) / 2
+    contact = PoseBoxes(ee_poses[target:target + 1], centre - half, centre + half)
+    passage = PoseBoxes(ee_poses[start:target + 1], np.asarray(envelope_lo_m) - margin_m,
+                        np.asarray(envelope_hi_m) + margin_m)
+    return dict(contact=contact, passage=passage, region=Union(dict(contact=contact, passage=passage)))
 
 
 def simplify(points, min_step):

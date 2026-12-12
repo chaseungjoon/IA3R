@@ -25,6 +25,9 @@ droid-fusion = { workspace = true }
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.8"]
+sim = [
+    "mujoco>=4.1.0",
+]
 
 [build-system]
 requires = ["hatchling"]

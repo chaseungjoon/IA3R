@@ -7,6 +7,9 @@ study.json and summary.md.
 
     uv run python scripts/download_scenario_a.py
     OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run python scripts/run_scenario_a_baseline.py --jobs 6
+
+--windows replaces the approach window of the listed episodes with explicit observation ranges, e.g. the
+target windows written by scripts/annotate_scenario_a_episodes.py, and runs only those episodes.
 """
 
 import argparse
@@ -33,14 +36,16 @@ def episode_name(episode):
     return f"{episode['episode_index']:05d}-{episode['raw_path'].split('/')[0].lower()}"
 
 
-def prepare_frames(episode, settings, frames_root, logs):
+def prepare_frames(episode, settings, frames_root, logs, window=None):
     name = episode_name(episode)
     directory = frames_root / name
     if not (directory / "run_manifest.json").is_file():
         source = Path(settings["raw_root"]) / episode["raw_path"]
         with (logs / f"{name}-frames.log").open("w") as stream:
             subprocess.run([sys.executable, "-m", "droid_fusion.cli", "run", "--config", settings["baseline_config"],
-                            "--episode-dir", str(source), "--output", str(directory)],
+                            "--episode-dir", str(source), "--output", str(directory),
+                            *(("--start-frame", str(window["start"]), "--end-frame", str(window["end"]))
+                              if window else ())],
                            stdout=stream, stderr=subprocess.STDOUT, check=False)
     failure = directory / "failure.json"
     if failure.is_file():
@@ -54,12 +59,12 @@ def prepare_frames(episode, settings, frames_root, logs):
     return directory, None
 
 
-def run_episode(episode, settings, output, frames_root):
+def run_episode(episode, settings, output, frames_root, window=None):
     name = episode_name(episode)
     row = dict(id=name, episode_index=episode["episode_index"], task_index=episode["task_index"],
                task=episode["task"], raw_path=episode["raw_path"])
     try:
-        frames, reason = prepare_frames(episode, settings, frames_root, output / "logs")
+        frames, reason = prepare_frames(episode, settings, frames_root, output / "logs", window)
         row["frames_run"] = str(frames)
         if reason:
             return dict(row, status="rejected", reason=reason)
@@ -142,6 +147,7 @@ def main():
     parser.add_argument("--jobs", type=int, default=6)
     parser.add_argument("--limit", type=int, help="Only the first N raw-resolved episodes (smoke test)")
     parser.add_argument("--episodes", type=int, nargs="+", help="Only these LeRobot episode indices")
+    parser.add_argument("--windows", type=Path, help="YAML {episode id: {start, end}}; only these episodes")
     parser.add_argument("--no-frame-clouds", action="store_true", help="Skip the per-frame PLY files")
     args = parser.parse_args()
     os.chdir(ROOT)
@@ -156,6 +162,9 @@ def main():
                if not e["raw_path"]]
     if args.episodes:
         resolved = [e for e in resolved if e["episode_index"] in args.episodes]
+    windows = yaml.safe_load(args.windows.read_text()) if args.windows else {}
+    if windows:
+        resolved = [e for e in resolved if episode_name(e) in windows]
     if args.limit:
         resolved = resolved[:args.limit]
     output = create_run(args.output or settings["output"])
@@ -163,7 +172,8 @@ def main():
     print(f"Study output: {output} ({len(resolved)} episodes)", flush=True)
     manifest(output, {k: v for k, v in settings.items()}, sys.argv)
     with ProcessPoolExecutor(max_workers=args.jobs) as pool:
-        futures = [pool.submit(run_episode, e, settings, output, frames_root) for e in resolved]
+        futures = [pool.submit(run_episode, e, settings, output, frames_root, windows.get(episode_name(e)))
+                   for e in resolved]
         rows = [future.result() for future in futures]
     save_csv(output / "episodes.csv", rows)
     map_rows, frame_rows = [], []
@@ -176,7 +186,10 @@ def main():
     save_csv(output / "maps.csv", map_rows)
     save_csv(output / "per_frame.csv", frame_rows)
     save_json(output / "study.json", dict(config=settings, episodes=rows, not_in_raw=skipped))
-    (output / "summary.md").write_text(summary_markdown(settings, rows, skipped))
+    summary = summary_markdown(settings, rows, skipped)
+    if windows:
+        summary += f"\nInput windows are the explicit observation ranges in `{args.windows}`.\n"
+    (output / "summary.md").write_text(summary)
     print((output / "summary.md").read_text())
 
 

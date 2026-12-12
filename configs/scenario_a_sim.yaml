@@ -1,0 +1,117 @@
+# Scenario-A simulation with known geometry (PLAN.md §8.3 step 6): uniform 5 mm vs contact ROI at the same point
+# budget, decisions scored against the true geometry and grasp outcomes in physics.
+# scripts/simulate_scenario_a.py; nothing below is tuned per scene.
+menagerie: data/sim/menagerie        # google-deepmind/mujoco_menagerie (sparse: robotiq_2f85), see README
+comparison_config: configs/scenario_a_comparison.yaml  # input cleaning, ROI and budget rules (unchanged)
+baseline_config: configs/baseline_scenario_a.yaml       # SGBM settings, workspace sphere, row mask
+evaluation_config: configs/scenario_a_evaluation.yaml   # open envelope + passage margin (approach ROI)
+labels: configs/scenario_a_episode_labels.yaml          # tcp_offset_m, pad_box_m
+output: outputs/scenario_a/sim
+seed: 0
+scenes: 60
+depth: [ideal, stereo]               # rendered axial depth (resolution only) and the DROID SGBM pipeline
+
+camera:
+  # Median over the 39 scenario-A episodes (rotation: chordal mean, 1.9° spread; translation: median)
+  T_E_C: [[0.0043, 0.9424, 0.3343, -0.0769], [-0.9997, 0.0115, -0.0195, 0.0334],
+          [-0.0222, -0.3342, 0.9423, 0.0178], [0, 0, 0, 1]]
+  size: [1280, 720]
+  focal_px: 733.1                    # median fx; principal point at the image centre
+  baseline_m: 0.0628
+  max_depth_m: 2.5
+
+table: {lo_m: [0.15, -0.40, -0.02], hi_m: [0.95, 0.40, 0.0]}
+crock: {centre_m: [0.55, 0.0, 0.0], inner_radius_m: 0.06, wall_m: 0.006, height_m: 0.12, segments: 24}
+tools:
+  count: 4                           # one free target + static neighbours
+  # feet at radius foot_radius_m, azimuths evenly spaced + jitter; lean roughly outward (heading = azimuth +
+  # jitter), uniform in lean_deg but at most what keeps the axis rim_clearance_m inside the rim
+  foot_radius_m: [0.02, 0.035]
+  azimuth_jitter_deg: 20
+  lean_jitter_deg: 30
+  roll_jitter_deg: 30               # thickness direction about radial (flat faces toward the centre)
+  lean_deg: [3, 25]
+  rim_clearance_m: 0.004
+  head_width_m: [0.02, 0.04]
+  head_thickness_m: [0.004, 0.012]
+  head_length_m: [0.06, 0.09]
+  handle_width_m: [0.014, 0.03]
+  handle_thickness_m: [0.006, 0.02]
+  handle_length_m: [0.15, 0.20]
+  min_distance_m: 0.002              # sampled boxes must keep this distance from each other and the crock
+  density_kg_m3: 700
+  friction: 1.0
+  settle_s: 2.0
+  max_settle_move_m: 0.03           # settled target must stay within this of its sampled pose
+  min_protrusion_m: 0.08             # settled target handle top must stay this far above the rim
+texture_m: 0.25                      # one 512-texel texture repeat per this (≈0.5 mm texels), every face
+materials:                           # random-dot textures so stereo has texture everywhere
+  - [table, [0.55, 0.45, 0.35], [0.3, 0.25, 0.2]]
+  - [crock, [0.35, 0.4, 0.5], [0.15, 0.2, 0.25]]
+  - [neighbour, [0.5, 0.5, 0.45], [0.2, 0.2, 0.2]]
+  - [target, [0.6, 0.35, 0.25], [0.3, 0.15, 0.1]]
+light: {pos_m: [0.3, -0.3, 1.5], dir: [0.2, 0.2, -1]}
+
+gripper:
+  mount_z_m: 0.0025                  # base_mount in panda_link8: pinch site at z = 0.1583 (as in the comparison)
+
+grasp:
+  prior:                             # nominal grasp = true handle grasp + detector-like noise
+    depth_m: 0.035                   # pinch this far below the handle top, along the handle
+    position_sigma_m: 0.006          # ⊥ handle
+    depth_sigma_m: 0.005
+    yaw_sigma_deg: 10
+  pregrasp_m: 0.10                   # straight approach along the gripper z over this distance
+  observe:
+    frames: 40                       # wrist frames, start → nominal pregrasp
+    back_m: 0.30                     # start: this far back along the approach ...
+    side_m: 0.06                     # ... and this far sideways, in a random direction
+    yaw_deg: 20                      # ... rotated up to this about the approach
+  candidates:                        # same planner on every map, around the nominal grasp
+    yaw_deg: [-45, -30, -15, 0, 15, 30, 45]
+    x_m: [-0.01, -0.005, 0.0, 0.005, 0.01]
+    y_m: [-0.01, -0.005, 0.0, 0.005, 0.01]
+    depth_m: [-0.01, 0.0, 0.01]
+  margin_m: 0.002                    # planner: the straight swept body must keep this from every map point
+  clearance_cap_m: 0.005             # score = min(clearance, cap); ties (within tie_m) → closest to nominal.
+                                     # Low cap: the palm-to-handle-top gap (~6 mm at depth 0) must not push
+                                     # every planner to the shallowest depth
+  tie_m: 0.001
+  # Closing check (both on the map and on the true surfaces): the points in the region between the open fingers
+  # (proximal width, pad faces, palm face → tips) must number ≥ min_points, the pads must meet the outermost of
+  # them on both sides along the closing axis (within contact_tolerance_m), and on a map they must form one
+  # cluster along it (no empty gap > gap_m, just over the 5 mm voxel; a gap means a second object the closing
+  # fingers would meet). In truth, the region must hold target points only.
+  closing_region: [[-0.0195, -0.0426, 0.1033], [0.0195, 0.0426, 0.1628]]
+  min_points: 5
+  contact_tolerance_m: 0.002
+  gap_m: 0.006
+  local_m: 0.35                      # map/true points kept within this of the nominal pad centre (swept body
+                                     # ≤ 0.27 m from it incl. candidate offsets, + metrics reach)
+  descent_poses: 11                  # approach ROI and clearance metric: poses from the nominal pregrasp to it
+  # Planner body (maps and truth alike) = Scene.hull_boxes: the open gripper's own collision shapes, as the
+  # exact bounding box of each body_slab_m z slice of every convex hull. One box per link (the comparison body)
+  # over-covers the slanted finger links by up to ~2 cm and flagged neighbours the real fingers pass by.
+  body_slab_m: 0.01
+
+metrics:
+  visible_mm: 1.5                    # a true surface point is visible if the ideal fused input is this close
+  within_mm: 2                       # completeness: visible true points with a map point this close
+  reach_m: 0.05                      # clearances are computed up to this (planner score still capped above)
+  flag_mm: 2                         # map clearance this much over the truth = over-estimated (risky)
+
+physics:
+  timestep_s: 0.002
+  park_m: [0.55, 0.0, 1.2]
+  weld_solref: [0.004, 1.0]
+  move_s: 0.6
+  descend_s: 1.2
+  close_s: 1.0
+  lift_m: 0.15
+  lift_s: 1.5
+  hold_s: 0.5
+  success_lift_m: 0.10               # target must rise this much and touch both pads at the end
+  pushed_m: 0.005                    # target displaced this much before the close = pushed
+
+truth:
+  spacing_m: 0.001                   # dense true surface samples (all faces, seen or not)

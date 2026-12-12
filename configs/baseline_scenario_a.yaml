@@ -20,9 +20,14 @@ pixel_stride: 2          # droid-fusion's own preview fusion only; ia3r back-pro
 device: cpu
 stereo_backend: sgbm
 threads: 4
-# Reachable Franka workspace in panda_link0 (m). Holders sit on tables, counters or walls, so the box is
-# generous; the wrist stereo range limit and the row mask do the rest.
-roi: [-0.10, -0.90, -0.60, 1.10, 0.90, 1.00]
+# Robot reach envelope in panda_link0 (m): no part of the robot can touch a point outside it. Center = shoulder
+# (joint 2) axis, 0.333 m above the base (Franka datasheet and franka_description URDF). Radius = maximum flange
+# reach from the shoulder, 0.855 m (Franka Research 3 datasheet; 0.858 m from the URDF joint limits), plus the
+# Robotiq 2F-85 maximum height with coupling, 0.163 m (Robotiq 2F-85/140 manual §6.2). DROID logs the flange
+# (panda_link8) pose, and its 41 scenario-A trajectories stay within 0.847 m of the shoulder.
+roi:
+  center_m: [0.0, 0.0, 0.333]
+  radius_m: 1.018
 mask_rows: [0.0, 0.73]   # drop the bottom 27% of the wrist image (Robotiq fingers)
 holdout_every: 5
 splat_px: 1
