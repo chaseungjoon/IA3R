@@ -72,18 +72,20 @@ def adaptive_map(xyz, rgb, inside, inner, outer, name, roi=None):
                      inner, outer, roi)
 
 
-def solve_outer(xyz, inside, target, inner, max_outer, tolerance, iterations=40):
+def solve_outer(xyz, inside, target, inner, max_outer, tolerance, iterations=40, counter=None):
     """Outer voxel size that brings the adaptive point count closest to ``target`` for a fixed inner size.
 
     The count decreases (almost) monotonically with the outer size, so a log-space bisection is used and
-    the closest evaluated size is returned.
+    the closest evaluated size is returned. ``counter(mask, voxel)`` counts the occupied voxels of ``xyz[mask]``
+    (default: count_voxels on the CPU; ia3r.gpu.VoxelCounter gives the same counts on the GPU).
     """
-    n_in = count_voxels(xyz[inside], inner)
-    outside = xyz[~inside]
+    if counter is None:
+        counter = lambda mask, voxel: count_voxels(xyz[mask], voxel)  # noqa: E731
+    n_in = counter(inside, inner)
     log = []
 
     def total(outer):
-        n = n_in + count_voxels(outside, outer)
+        n = n_in + counter(~inside, outer)
         log.append(dict(inner_voxel_m=inner, outer_voxel_m=outer, points=n))
         return n
 
@@ -103,14 +105,14 @@ def solve_outer(xyz, inside, target, inner, max_outer, tolerance, iterations=40)
                 relative_error=float(error), feasible=bool(abs(error) <= tolerance), search=log)
 
 
-def choose_voxels(xyz, insides, target, candidates, max_outer, tolerance):
+def choose_voxels(xyz, insides, target, candidates, max_outer, tolerance, counter=None):
     """Pick one inner size shared by all adaptive maps: the first candidate feasible for every map.
 
     Falls back to the candidate with the smallest worst-case budget error (reported as infeasible).
     """
     tried = []
     for inner in candidates:
-        solutions = {name: solve_outer(xyz, inside, target, inner, max_outer, tolerance)
+        solutions = {name: solve_outer(xyz, inside, target, inner, max_outer, tolerance, counter=counter)
                      for name, inside in insides.items()}
         tried.append(solutions)
         if all(s["feasible"] for s in solutions.values()):

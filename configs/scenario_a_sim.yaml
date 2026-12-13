@@ -19,6 +19,10 @@ camera:
   focal_px: 733.1                    # median fx; principal point at the image centre
   baseline_m: 0.0628
   max_depth_m: 2.5
+  # Ideal depth from a one-sample-per-pixel context. MuJoCo's default 4× multisampled depth (step 6, key absent)
+  # puts silhouette pixels in front of every surface: in scene 4 one such point, 19 mm off all boxes, blocked all
+  # 170 truth-feasible candidates. RGB (and so the stereo pair) stays multisampled like a camera image.
+  depth_offsamples: 0
 
 table: {lo_m: [0.15, -0.40, -0.02], hi_m: [0.95, 0.40, 0.0]}
 crock: {centre_m: [0.55, 0.0, 0.0], inner_radius_m: 0.06, wall_m: 0.006, height_m: 0.12, segments: 24}
@@ -84,6 +88,10 @@ grasp:
   # fingers would meet). In truth, the region must hold target points only.
   closing_region: [[-0.0195, -0.0426, 0.1033], [0.0195, 0.0426, 0.1628]]
   min_points: 5
+  # Pad rules run side by side on every map and on the true surfaces (step 7). strict: the pads must meet the
+  # outermost region point at any height (step 6). zone: only region points at the pads' height count; the strict
+  # rule rejected handles whose top is seen whole but whose far side at pad height is not (diagnosis on seed 0).
+  pad_rules: [strict, zone]
   contact_tolerance_m: 0.002
   gap_m: 0.006
   local_m: 0.35                      # map/true points kept within this of the nominal pad centre (swept body

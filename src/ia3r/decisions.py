@@ -108,18 +108,28 @@ def grasp_candidates(nominal, yaw_deg, x_m, y_m, depth_m, tcp):
     return np.array(poses), np.array(params, dtype=float)
 
 
-def closing_check(pose, xyz, region_lo, region_hi, pad_lo, pad_hi, gap, tolerance):
+def closing_check(pose, xyz, region_lo, region_hi, pad_lo, pad_hi, gap, tolerance, zone=False):
     """What the closing fingers meet, from points alone. Region = box between the open fingers (tool frame); on
     each side the fingers move along the closing axis (y) toward the centre. Returns (indices of the region
     points, the pads meet the outermost region point on both sides (a pad point within ``tolerance`` of it along
-    y), region points form one cluster along y with no empty gap wider than ``gap``)."""
+    y), region points form one cluster along y with no empty gap wider than ``gap``).
+
+    ``zone``: the outermost points are taken only over region points at the pads' height (pad z range). A wrist
+    camera approaching from above sees the whole top of a handle but often only one of its sides at pad height;
+    with ``zone`` off, the far edge of the top then counts as a surface the pads cannot reach (PLAN.md §8.3 step 7).
+    """
     local = to_local(pose, xyz)
     inside = np.flatnonzero(np.all((local >= region_lo) & (local <= region_hi), axis=1))
     if not len(inside):
         return inside, False, False
     y, xz = local[inside, 1], local[inside][:, [0, 2]]
     pad = np.all((xz >= np.asarray(pad_lo)[[0, 2]]) & (xz <= np.asarray(pad_hi)[[0, 2]]), axis=1)
-    on_pads = bool(pad.any() and y[pad].min() <= y.min() + tolerance and y[pad].max() >= y.max() - tolerance)
+    if zone:
+        level = (xz[:, 1] >= pad_lo[2]) & (xz[:, 1] <= pad_hi[2])
+        reach = y[level]
+    else:
+        reach = y
+    on_pads = bool(pad.any() and y[pad].min() <= reach.min() + tolerance and y[pad].max() >= reach.max() - tolerance)
     single = bool(len(y) < 2 or np.diff(np.sort(y)).max() <= gap)
     return inside, on_pads, single
 

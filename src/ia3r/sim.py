@@ -389,15 +389,25 @@ class Scene:
         if self.renderer is None:
             width, height = self.cfg["camera"]["size"]
             self.renderer = mujoco.Renderer(self.model, height, width)
+            self.depth_renderer = self.renderer
+            samples = self.cfg["camera"].get("depth_offsamples")
+            if samples is not None:
+                # The multisampled depth buffer puts silhouette pixels up to ~2 cm in front of every surface. The
+                # context reads offsamples when it is made, so depth gets its own context with ``samples``.
+                default = self.model.vis.quality.offsamples
+                self.model.vis.quality.offsamples = samples
+                self.depth_renderer = mujoco.Renderer(self.model, height, width)
+                self.model.vis.quality.offsamples = default
         self.set_ee(pose)
         r = self.renderer
         r.disable_depth_rendering()
         r.update_scene(self.data, camera="left")
         left = r.render().copy()
-        r.enable_depth_rendering()
-        r.update_scene(self.data, camera="left")
-        depth = r.render().copy()
-        r.disable_depth_rendering()
+        d = self.depth_renderer
+        d.enable_depth_rendering()
+        d.update_scene(self.data, camera="left")
+        depth = d.render().copy()
+        d.disable_depth_rendering()
         pair = None
         if stereo:
             r.update_scene(self.data, camera="right")

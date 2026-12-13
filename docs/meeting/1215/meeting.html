@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>IA3R 12/15</title>
+<style>
+  @page { size: 297mm 167mm; margin: 9mm 13mm; }
+  body { font-family: "Noto Sans CJK KR", sans-serif; font-size: 18pt; line-height: 1.4; color: #111; margin: 0; }
+  .slide { height: 147mm; display: flex; flex-direction: column; overflow: hidden; break-after: page; }
+  .slide:last-child { break-after: auto; }
+  h1 { font-size: 30pt; margin: 0 0 2px; }
+  h2 { font-size: 24pt; margin: 0 0 6px; }
+  .step { color: #1f5fbf; }
+  .lead { font-size: 19pt; margin: 0 0 6px; color: #333; }
+  ul { margin: 4px 0; padding-left: 24px; }
+  li { margin: 3px 0; }
+  .grow { flex: 1 1 0; min-height: 0; display: flex; gap: 14px; align-items: stretch; }
+  .grow > img, .fit { min-height: 0; min-width: 0; object-fit: contain; }
+  .col { display: flex; flex-direction: column; min-height: 0; }
+  .sub { font-size: 15pt; color: #333; font-weight: 600; margin: 2px 0; }
+  .note { font-size: 13pt; color: #555; margin: 2px 0; }
+  .take { margin-top: 6px; padding: 6px 12px; background: #f1f5fb; border-left: 5px solid #1f5fbf; font-weight: 600; }
+  table { border-collapse: collapse; font-size: 17pt; margin: 4px 0; width: 100%; }
+  th, td { border-bottom: 1px solid #ccc; padding: 4px 8px; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { background: #f4f5f6; font-size: 15pt; }
+  .flow { display: flex; gap: 8px; margin: 10px 0 8px; }
+  .flow div { flex: 1; border: 1.5px solid #1f5fbf; border-radius: 8px; padding: 10px 12px; background: #f7f9fd; }
+  .flow b { display: block; color: #1f5fbf; font-size: 19pt; }
+  .flow span { font-size: 15pt; color: #333; }
+  .good { color: #1d7a3a; font-weight: 700; }
+  .same { color: #b05a00; font-weight: 700; }
+</style>
+</head>
+<body>
+
+<section class="slide">
+<h1>손잡이를 잡을 때, 점을 어디에 더 둘까</h1>
+<p class="lead">IA3R 12/15 · 같은 점 수로, 그리퍼가 닿을 곳에 점을 더 두면 형상과 파지가 좋아지는가?</p>
+<div class="flow">
+  <div><b>① 시나리오</b><span>도구 꽂이에서<br>조리도구 꺼내기</span></div>
+  <div><b>② 기준선</b><span>손목 RGB-D 누적<br>균일 5 mm 점군</span></div>
+  <div><b>③ ROI 선택</b><span>파지 순간<br>패드 사이 상자</span></div>
+  <div><b>④ ROI 점군</b><span>상자 안 2 mm<br>총 점 수는 같게</span></div>
+  <div><b>⑤ 비교</b><span>DROID 39개<br>시뮬 400장면</span></div>
+</div>
+<ul>
+  <li><span class="good">형상</span> ROI 지도가 손잡이 주변을 확실히 더 잘 남긴다.</li>
+  <li><span class="same">파지 성공</span> 균일 5 mm와 같다. 이 장면은 5 mm로도 충분하다.</li>
+  <li>같은 상자를 12 cm 옮긴 대조군은 효과가 없다. 효과는 위치에서 나온다.</li>
+</ul>
+<img class="fit" src="sim_cloud.png" style="flex: 1 1 0; width: 100%; margin-top: 4px" alt="같은 점 수에서 손잡이 주변 점: 균일, ROI, 옮긴 ROI">
+</section>
+
+<section class="slide">
+<h2><span class="step">①</span> 시나리오: 도구 꽂이에서 조리도구 꺼내기</h2>
+<div class="grow">
+  <img src="droid_scene.png" style="width: 56%" alt="DROID 도구 꺼내기 에피소드의 외부·손목 카메라 영상">
+  <div class="col" style="width: 44%">
+    <img class="fit" src="sim_scene.png" style="width: 100%" alt="MuJoCo 도구 꽂이 장면과 손목 영상">
+    <ul>
+      <li>패드가 손잡이 양면에 닿고, 손가락이 옆 도구를 피해야 한다.</li>
+      <li>DROID: 62개 중 원본 stereo가 있는 39개 (5개 기관).</li>
+      <li>시뮬: 정답 형상을 알고 파지 성공까지 본다.</li>
+    </ul>
+  </div>
+</div>
+</section>
+
+<section class="slide">
+<h2><span class="step">② – ④</span> 기준선 → ROI 선택 → 같은 점 수의 ROI 점군</h2>
+<p class="sub">DROID 05716 · 노란 상자 = ROI (파지 순간 패드 사이 + 2 cm)</p>
+<img class="fit" src="droid_cloud.png" style="flex: 1.25 1 0; width: 100%" alt="DROID 에피소드의 손목 영상과 균일, 접촉 ROI, 옮긴 ROI 점군">
+<p class="sub">시뮬레이션 · 회색 = 실제 손잡이 표면, 파란 점 = 저장된 점</p>
+<img class="fit" src="sim_cloud.png" style="flex: 1 1 0; width: 100%" alt="시뮬레이션 손잡이 주변 균일, 접촉 ROI, 옮긴 ROI 점군">
+<p class="take">총 점 수는 같고, 상자 안 점만 약 5배.</p>
+</section>
+
+<section class="slide">
+<h2><span class="step">⑤</span> 비교 1: 형상은 ROI가 낫다</h2>
+<div class="grow">
+  <div class="col" style="width: 48%">
+    <p class="sub">DROID 39개 · 안 쓴 손목 프레임에 다시 투영</p>
+    <table>
+      <tr><th></th><th>균일</th><th>ROI</th><th>옮긴 ROI</th></tr>
+      <tr><td>상자 영역 덮은 비율</td><td>0.70</td><td><b>0.85</b></td><td>0.69</td></tr>
+      <tr><td>깊이 오차 (mm)</td><td>39.0</td><td><b>22.6</b></td><td>40.1</td></tr>
+    </table>
+    <p class="note">39개 중 37개에서 ROI가 나았다.</p>
+  </div>
+  <div class="col" style="width: 52%">
+    <p class="sub">시뮬레이션 400장면 · 정답 형상과 비교</p>
+    <table>
+      <tr><th></th><th>균일</th><th>ROI</th><th>옮긴 ROI</th></tr>
+      <tr><td>손잡이 면 복원 (ideal)</td><td>0.65</td><td><b>0.98</b></td><td>0.64</td></tr>
+      <tr><td>손잡이 면 복원 (stereo)</td><td>0.30</td><td><b>0.47</b></td><td>0.31</td></tr>
+      <tr><td>손잡이 폭 오차 (mm)</td><td>4.2</td><td><b>3.8</b></td><td>4.0</td></tr>
+    </table>
+    <p class="note">면 복원 = 보이는 정답 점 중 2 mm 안에 지도 점이 있는 비율. 400장면 모두 ROI가 나았다. 폭 오차는 stereo.</p>
+  </div>
+</div>
+<p class="take">점을 손잡이 주변에 몰아주면 그 부분 형상은 확실히 좋아진다. 옮긴 ROI는 효과가 없다.</p>
+</section>
+
+<section class="slide">
+<h2><span class="step">⑤</span> 비교 2: 파지 성공은 차이가 없다</h2>
+<div class="grow">
+  <img src="success.png" style="width: 58%" alt="400장면에서 지도별 파지 성공 비율">
+  <div class="col" style="width: 42%">
+    <ul>
+      <li>지도마다 파지 후보 525개 중 하나를 골라 물리로 실행했다.</li>
+      <li>ROI vs 균일: 결과가 갈린 장면이 ideal 2개, stereo 12개 (±2%p 안).</li>
+      <li>계획하면 옆 도구 충돌 70 → 0. 균일 지도로도 된다.</li>
+      <li>stereo는 정답보다 31장면 낮다. 해상도보다 잡음과 안 보이는 면 탓.</li>
+    </ul>
+  </div>
+</div>
+<p class="take">이 장면에서는 5 mm로 충분하다. ROI가 성공률을 바꾸려면 5 mm가 틀리는 장면이 필요하다.</p>
+</section>
+
+<section class="slide">
+<div class="grow" style="gap: 30px">
+<div class="col" style="width: 50%">
+<h2>중간에 고친 것</h2>
+<ul>
+  <li><b>시뮬 깊이 오류.</b> 물체 윤곽의 가짜 점이 좋은 파지를 막았다. 렌더링 설정을 고쳤다.</li>
+  <li><b>파지 판정.</b> 안 보이는 옆면을 "없음"으로 봐서 좋은 파지를 거부했다. 패드 높이 점만 보게 바꿨다.<br>→ stereo 성공 69% → 86%</li>
+  <li><b>속도.</b> GPU로 장면당 263초 → 55초.</li>
+</ul>
+</div>
+<div class="col" style="width: 50%">
+<h2>다음에 정할 것</h2>
+<ul>
+  <li><b>더 어려운 장면</b>에서 다시 비교할지 (좁은 간격, 얇은 손잡이).</li>
+  <li><b>주 지표</b>를 성공률로 볼지, 형상으로 볼지.</li>
+  <li><b>빈 공간</b>도 저장해 "안 보임"과 "비어 있음"을 구분할지.</li>
+  <li><b>남은 구현</b>: 손잡이 검출, RRT-Connect 경로 ROI, 시나리오 B (접시).</li>
+</ul>
+</div>
+</div>
+</section>
+
+</body>
+</html>

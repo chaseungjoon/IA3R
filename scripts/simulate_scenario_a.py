@@ -15,9 +15,14 @@ Per scene (configs/scenario_a_sim.yaml, seeded):
              in physics: success = lifted with both pads on the target; clean = also no contact with anything
              else on the way in and the target not pushed
 
-Writes maps.csv (scene × condition × map), scenes.csv, summary.md and figures/.
+Writes maps.csv (scene × condition × map), scenes.csv, summary.md and figures/, and per scene the candidate-level
+checks (candidates/scene_NNN.npz) that scripts/diagnose_scenario_a_abstention.py reads.
 
-    uv sync --group sim
+With torch + CUDA (uv sync --group gpu) the swept clearance, closing check, voxel budget search and free-space check
+run on the GPU (ia3r.gpu, checked against the CPU in tests/test_gpu.py); --cpu forces the CPU path. SGBM stays on
+the CPU.
+
+    uv sync --group sim --group gpu
     uv run python scripts/simulate_scenario_a.py --jobs 12
 """
 
@@ -40,6 +45,7 @@ from matplotlib import pyplot as plt  # noqa: E402
 from scipy.spatial import cKDTree  # noqa: E402
 from scipy.stats import binomtest  # noqa: E402
 
+from ia3r import gpu  # noqa: E402
 from ia3r.artifacts import save_csv, save_json  # noqa: E402
 from ia3r.decisions import (  # noqa: E402
     GripperBody,
@@ -50,7 +56,7 @@ from ia3r.decisions import (  # noqa: E402
     horizontal_lateral,
     shift_poses,
 )
-from ia3r.frames import View  # noqa: E402
+from ia3r.frames import View, see_through  # noqa: E402
 from ia3r.roi import PoseBoxes  # noqa: E402
 from ia3r.sampling import adaptive_map, choose_voxels, uniform_map  # noqa: E402
 
@@ -65,6 +71,20 @@ LABELS = dict(uniform="uniform 5 mm", contact="contact ROI", shifted_contact="sh
               approach="approach ROI", shifted_approach="shifted approach", reference="2 mm reference",
               truth="true surfaces", nominal="nominal (no planning)")
 PARTS = ("descent", "contact")
+PAD_KEY = dict(strict="on_pads", zone="on_pads_zone")  # closing-check pad rules (ia3r.decisions.closing_check)
+
+
+def rule_names(cfg):
+    return cfg["grasp"].get("pad_rules", ["strict"])
+
+
+def arm_name(condition, rule):
+    """Rows are grouped by depth condition and pad rule; the strict rule keeps the plain condition name."""
+    return condition if rule == "strict" else f"{condition}+{rule}"
+
+
+def arms(cfg):
+    return [arm_name(c, r) for r in rule_names(cfg) for c in cfg["depth"]]
 
 
 def along(pose, distance):
@@ -123,11 +143,16 @@ def true_surface(boxes, spacing, centre, radius, surface):
     return np.concatenate(xyz).astype(np.float32), np.array(owner)
 
 
-def assess(xyz, poses, body, travel, reach, closing, target=None):
+def assess(xyz, poses, body, travel, reach, closing, target=None, use_gpu=False):
     """Per candidate: swept clearance vs all points (capped at ``reach``) and the closing check: enough region
     points, pads meet the outermost ones, one cluster. With a ``target`` mask (truth): also the clearance vs the
-    non-target points and whether the region holds target points only."""
-    out = {k: [] for k in ("clearance", "points", "on_pads", "single", "other_clearance", "on_target")}
+    non-target points and whether the region holds target points only. On the GPU the closing check also returns
+    its intermediate values (outermost region / pad points, widest gap) for the abstention diagnosis."""
+    if use_gpu:
+        with gpu.slot():
+            return _assess_gpu(np.asarray(xyz), poses, body, travel, reach, closing, target)
+    out = {k: [] for k in ("clearance", "points", "on_pads", "on_pads_zone", "single", "other_clearance",
+                           "on_target")}
     others, own = (xyz, None) if target is None else (xyz[~target], xyz[target])
     for pose in poses:
         if target is None:
@@ -139,10 +164,24 @@ def assess(xyz, poses, body, travel, reach, closing, target=None):
         inside, on_pads, single = closing_check(pose, xyz, *closing)
         out["points"].append(len(inside))
         out["on_pads"].append(on_pads)
+        out["on_pads_zone"].append(closing_check(pose, xyz, *closing, zone=True)[1])
         out["single"].append(single)
         if target is not None:
             out["on_target"].append(bool(len(inside)) and bool(target[inside].all()))
     return {k: np.array(v) for k, v in out.items() if v}
+
+
+def _assess_gpu(xyz, poses, body, travel, reach, closing, target):
+    if target is None:
+        out = dict(clearance=gpu.swept_clearance(body.parts, poses, xyz, travel, reach))
+    else:
+        other = gpu.swept_clearance(body.parts, poses, xyz[~target], travel, reach)
+        own = gpu.swept_clearance(body.parts, poses, xyz[target], travel, reach)
+        out = dict(clearance=np.minimum(other, own), other_clearance=other)
+    c = gpu.closing(poses, xyz, *closing, label=target)
+    if target is not None:
+        c["on_target"] = c.pop("labelled")
+    return out | c
 
 
 def nearest_mm(query, target):
@@ -151,12 +190,25 @@ def nearest_mm(query, target):
     return cKDTree(target).query(query, workers=1)[0] * 1000
 
 
-def build_maps(xyz, rgb, rois, budget):
+def gpu_see_through(*args):
+    with gpu.slot():
+        return gpu.see_through(*args)
+
+
+def build_maps(xyz, rgb, rois, budget, use_gpu=False):
     maps = dict(uniform=uniform_map(xyz, rgb, budget["uniform_voxel_m"], "uniform"))
     target = len(maps["uniform"])
-    insides = {name: rois[name].contains(xyz) for name in ROIS}
-    inner, solutions, _ = choose_voxels(xyz, insides, target, budget["inner_voxel_candidates_m"],
-                                        budget["max_outer_voxel_m"], budget["tolerance"])
+    if use_gpu:
+        with gpu.slot():
+            insides = {name: gpu.pose_boxes_contains(rois[name], xyz) for name in ROIS}
+            counter = gpu.VoxelCounter(xyz)
+            inner, solutions, _ = choose_voxels(xyz, insides, target, budget["inner_voxel_candidates_m"],
+                                                budget["max_outer_voxel_m"], budget["tolerance"], counter=counter)
+            del counter
+    else:
+        insides = {name: rois[name].contains(xyz) for name in ROIS}
+        inner, solutions, _ = choose_voxels(xyz, insides, target, budget["inner_voxel_candidates_m"],
+                                            budget["max_outer_voxel_m"], budget["tolerance"])
     for name in ROIS:
         s = solutions[name]
         maps[name] = adaptive_map(xyz, rgb, insides[name], s["inner_voxel_m"], s["outer_voxel_m"], name,
@@ -166,7 +218,7 @@ def build_maps(xyz, rgb, rois, budget):
     return maps, target, inner
 
 
-def simulate(index, cfg, comparison, baseline, settings, envelope):
+def simulate(index, cfg, comparison, baseline, settings, envelope, use_gpu=False, output=None):
     import cv2
     from droid_fusion.depth import OpenCVStereo, StereoCalibration
 
@@ -197,13 +249,16 @@ def simulate(index, cfg, comparison, baseline, settings, envelope):
     pad_half = np.asarray(settings["pad_box_m"]) / 2
     pad_lo, pad_hi = np.array([0, 0, tcp]) - pad_half, np.array([0, 0, tcp]) + pad_half
     closing = (*np.asarray(g["closing_region"]), pad_lo, pad_hi, g["gap_m"], g["contact_tolerance_m"])
-    gt = assess(truth, candidates, body, g["pregrasp_m"], m["reach_m"], closing, target)
+    gt = assess(truth, candidates, body, g["pregrasp_m"], m["reach_m"], closing, target, use_gpu)
+    dump = {"params": params, "nominal_index": nominal_index, **{f"truth/{k}": v for k, v in gt.items()}}
     gt_clearance = gt["clearance"]
-    # planner rule on the true surfaces (target-only region instead of the map's one-cluster test)
-    gt_closes = (gt["points"] >= g["min_points"]) & gt["on_pads"] & gt["on_target"]
-    # truth graspability (validated against physics): nothing but the target touched on the way in, the pads
-    # close on target points only (contacts with the target's own top on the way in are harmless)
-    graspable = (gt["other_clearance"] >= 0) & gt_closes
+    # planner rule on the true surfaces (target-only region instead of the map's one-cluster test), per pad rule
+    rules = rule_names(cfg)
+    gt_closes = {r: (gt["points"] >= g["min_points"]) & gt[PAD_KEY[r]] & gt["on_target"] for r in rules}
+    # truth graspability (validated against physics in step 6, strict pad rule): nothing but the target touched on
+    # the way in, the pads close on target points only (contacts with the target's own top on the way in are
+    # harmless)
+    graspable = (gt["other_clearance"] >= 0) & (gt["points"] >= g["min_points"]) & gt["on_pads"] & gt["on_target"]
     widths = comparison["decisions"]["width_percentiles"]
     _, truth_width = gap_width(nominal, truth, pad_lo, pad_hi, widths)
 
@@ -258,68 +313,83 @@ def simulate(index, cfg, comparison, baseline, settings, envelope):
         frames = views[condition]
         xyz, rgb, self_fraction, see_fraction = fuse(lambda o, f=frames: f[o], run, list(range(len(frames))),
                                                      workspace, rows, cleaning, sf["grow_m"],
-                                                     comparison["free_space"])
+                                                     comparison["free_space"],
+                                                     gpu_see_through if use_gpu else see_through)
         if condition == "ideal" or visible is None:
             visible = nearest_mm(truth, xyz) <= m["visible_mm"]
-        maps, budget, inner = build_maps(xyz, rgb, rois, comparison["budget"])
+        maps, budget, inner = build_maps(xyz, rgb, rois, comparison["budget"], use_gpu)
         scene_row.update({f"{condition}_input_points": len(xyz), f"{condition}_budget": budget,
                           f"{condition}_inner_voxel_mm": inner * 1000,
                           f"{condition}_self_filtered": self_fraction, f"{condition}_see_through": see_fraction})
         for name in PLANNERS:
-            row = dict(scene=index, condition=condition, map=name)
+            base = dict(scene=index, map=name)
             if name in MAPS:
                 mp = maps[name]
                 local = mp.xyz[np.linalg.norm(mp.xyz - pad_nominal, axis=1) <= g["local_m"]]
-                a = assess(local, candidates, body, g["pregrasp_m"], m["reach_m"], closing)
+                a = assess(local, candidates, body, g["pregrasp_m"], m["reach_m"], closing, use_gpu=use_gpu)
+                dump |= {f"{condition}/{name}/{k}": v for k, v in a.items()}
                 clearance = a["clearance"]
-                row.update(points=len(mp), budget_error=(len(mp) - budget) / budget,
-                           inner_voxel_mm=mp.inner_voxel_m * 1000, outer_voxel_mm=mp.outer_voxel_m * 1000)
+                base.update(points=len(mp), budget_error=(len(mp) - budget) / budget,
+                            inner_voxel_mm=mp.inner_voxel_m * 1000, outer_voxel_mm=mp.outer_voxel_m * 1000)
                 for part in PARTS:
                     seen = truth[truth_in[part] & visible]
                     own = mp.xyz[parts[part].contains(mp.xyz)]
                     completeness, accuracy = nearest_mm(seen, mp.xyz), nearest_mm(own, truth)
-                    row.update({f"{part}_points": len(own), f"{part}_visible_truth": len(seen),
-                                f"{part}_completeness": None if completeness is None
-                                else float(np.mean(completeness <= m["within_mm"])),
-                                f"{part}_accuracy_mm": None if accuracy is None else float(np.median(accuracy))})
+                    base.update({f"{part}_points": len(own), f"{part}_visible_truth": len(seen),
+                                 f"{part}_completeness": None if completeness is None
+                                 else float(np.mean(completeness <= m["within_mm"])),
+                                 f"{part}_accuracy_mm": None if accuracy is None else float(np.median(accuracy))})
                 delta = (clearance - gt_clearance) * 1000
                 free = clearance >= g["margin_m"]
                 _, width = gap_width(nominal, local, pad_lo, pad_hi, widths)
-                row.update(clearance_abs_err_mm=float(np.median(np.abs(delta))),
-                           clearance_over=float(np.mean(delta > m["flag_mm"])),
-                           false_free=float(np.mean(free & (gt_clearance < 0))),
-                           false_blocked=float(np.mean(~free & (gt_clearance >= g["margin_m"]))),
-                           nominal_clearance_err_mm=float(delta[nominal_index]),
-                           width_mm=None if width is None else width * 1000,
-                           abs_width_err_mm=None if width is None or truth_width is None
-                           else abs(width - truth_width) * 1000)
-                closes = (a["points"] >= g["min_points"]) & a["on_pads"] & a["single"]
-                row.update(closes_agree=float(np.mean(closes == gt_closes)))
-                choice = choose_grasp(clearance, closes, params, g["margin_m"], g["clearance_cap_m"], g["tie_m"])
-            elif name == "truth":
-                choice = choose_grasp(gt_clearance, gt_closes, params, g["margin_m"], g["clearance_cap_m"],
-                                      g["tie_m"])
-            else:
-                choice = nominal_index
-            if choice is not None and choice not in decisions:
-                decisions[choice] = scene.execute(state, poses[-1], candidates[choice], phys)
-            outcome = decisions.get(choice) if choice is not None else None
-            row.update(abstain=choice is None, choice=choice,
-                       choice_params=None if choice is None else "/".join(f"{v:g}" for v in params[choice]),
-                       chosen_true_clearance_mm=None if choice is None else float(gt_clearance[choice] * 1000),
-                       chosen_graspable=bool(choice is not None and graspable[choice]))
-            if outcome is None:
-                row.update(success=False, clean_success=False, approach_contact=False, pushed_mm=None, rise_mm=None)
-            else:
-                contact = bool(outcome["approach_contacts"])
-                row.update(success=outcome["success"], approach_contact=contact,
-                           approach_contacts=";".join(outcome["approach_contacts"]),
-                           pushed_mm=outcome["pushed_m"] * 1000, rise_mm=outcome["rise_m"] * 1000,
-                           clean_success=bool(outcome["success"] and not contact
-                                              and outcome["pushed_m"] < phys["pushed_m"]))
-            rows_out.append(row)
+                base.update(clearance_abs_err_mm=float(np.median(np.abs(delta))),
+                            clearance_over=float(np.mean(delta > m["flag_mm"])),
+                            false_free=float(np.mean(free & (gt_clearance < 0))),
+                            false_blocked=float(np.mean(~free & (gt_clearance >= g["margin_m"]))),
+                            nominal_clearance_err_mm=float(delta[nominal_index]),
+                            width_mm=None if width is None else width * 1000,
+                            abs_width_err_mm=None if width is None or truth_width is None
+                            else abs(width - truth_width) * 1000)
+            for rule in rules:
+                arm = arm_name(condition, rule)
+                row = dict(base, condition=arm)
+                if name in MAPS:
+                    closes = (a["points"] >= g["min_points"]) & a[PAD_KEY[rule]] & a["single"]
+                    row.update(closes_agree=float(np.mean(closes == gt_closes[rule])))
+                    choice = choose_grasp(clearance, closes, params, g["margin_m"], g["clearance_cap_m"], g["tie_m"])
+                elif name == "truth":
+                    choice = choose_grasp(gt_clearance, gt_closes[rule], params, g["margin_m"], g["clearance_cap_m"],
+                                          g["tie_m"])
+                else:
+                    choice = nominal_index
+                if choice is not None and choice not in decisions:
+                    decisions[choice] = scene.execute(state, poses[-1], candidates[choice], phys)
+                dump[f"{arm}/{name}/choice"] = -1 if choice is None else choice
+                outcome = decisions.get(choice) if choice is not None else None
+                row.update(abstain=choice is None, choice=choice,
+                           choice_params=None if choice is None else "/".join(f"{v:g}" for v in params[choice]),
+                           chosen_true_clearance_mm=None if choice is None else float(gt_clearance[choice] * 1000),
+                           chosen_graspable=bool(choice is not None and graspable[choice]))
+                if outcome is None:
+                    row.update(success=False, clean_success=False, approach_contact=False, pushed_mm=None,
+                               rise_mm=None)
+                else:
+                    contact = bool(outcome["approach_contacts"])
+                    row.update(success=outcome["success"], approach_contact=contact,
+                               approach_contacts=";".join(outcome["approach_contacts"]),
+                               pushed_mm=outcome["pushed_m"] * 1000, rise_mm=outcome["rise_m"] * 1000,
+                               clean_success=bool(outcome["success"] and not contact
+                                                  and outcome["pushed_m"] < phys["pushed_m"]))
+                rows_out.append(row)
     scene_row["executions"] = len(decisions)
     scene_row["seconds"] = time.time() - began
+    dump["graspable"] = graspable
+    for k in ("success", "approach_contact", "pushed_m", "rise_m"):
+        key = "approach_contacts" if k == "approach_contact" else k
+        dump[f"executed/{k}"] = np.array([[c, bool(o[key]) if k == "approach_contact" else o[key]]
+                                          for c, o in sorted(decisions.items())], dtype=float).reshape(-1, 2)
+    if output is not None:
+        np.savez_compressed(Path(output) / "candidates" / f"scene_{index:03d}.npz", **dump)
     return scene_row, rows_out
 
 
@@ -384,7 +454,7 @@ def summary_markdown(cfg, scenes, rows):
         f"frames per scene; SGBM median depth error "
         f"{e('stereo_median_error_mm'):.2f} mm on pixels valid in both.",
         "", f"Budgets (median): {budgets}.", ""]
-    for condition in cfg["depth"]:
+    for condition in arms(cfg):
         lines += [f"## {condition} depth", "", "| metric | " + " | ".join(LABELS[n] for n in PLANNERS) + " |",
                   "| --- |" + " ---: |" * len(PLANNERS)]
         for metric, label, _ in GEOMETRY:
@@ -413,13 +483,13 @@ def summary_markdown(cfg, scenes, rows):
             lines.append(f"| {label} | " + " | ".join(cells) + " |")
         lines.append("")
     lines += ["## Scenes", "", "| scene | handle w×t (mm) | nominal off (mm) | graspable | "
-              + " | ".join(f"{c}: U/C/A clean" for c in cfg["depth"]) + " | truth / nominal clean |",
-              "| --- | --- | --- | --- |" + " --- |" * len(cfg["depth"]) + " --- |"]
+              + " | ".join(f"{c}: U/C/A clean" for c in arms(cfg)) + " | truth / nominal clean |",
+              "| --- | --- | --- | --- |" + " --- |" * len(arms(cfg)) + " --- |"]
     by = {(r["scene"], r["condition"], r["map"]): r for r in rows}
     mark = lambda r: "✓" if r["clean_success"] else ("s" if r["success"] else ("–" if r["abstain"] else "✗"))  # noqa: E731
     for s in scenes:
         cells = ["/".join(mark(by[(s["scene"], c, n)]) for n in ("uniform", "contact", "approach"))
-                 for c in cfg["depth"]]
+                 for c in arms(cfg)]
         c0 = cfg["depth"][0]
         lines.append(f"| {s['scene']} | {s['handle_width_mm']:.1f}×{s['handle_thickness_mm']:.1f} | "
                      f"{s['nominal_offset_mm']:.1f} | {s['graspable_candidates']} | " + " | ".join(cells)
@@ -432,10 +502,10 @@ def figure(path, cfg, rows):
     picks = [("contact_completeness", "true pad region completeness", True),
              ("clearance_abs_err_mm", "clearance |map − truth| (mm)", False),
              ("abs_width_err_mm", "|width − truth| (mm)", False)]
-    fig, axes = plt.subplots(len(cfg["depth"]), len(picks) + 1, figsize=(4.2 * (len(picks) + 1),
-                                                                          3.6 * len(cfg["depth"])),
+    fig, axes = plt.subplots(len(arms(cfg)), len(picks) + 1, figsize=(4.2 * (len(picks) + 1),
+                                                                        3.6 * len(arms(cfg))),
                              layout="constrained", squeeze=False)
-    for row_axes, condition in zip(axes, cfg["depth"], strict=True):
+    for row_axes, condition in zip(axes, arms(cfg), strict=True):
         for ax, (metric, label, higher) in zip(row_axes, picks, strict=False):
             by = {(r["scene"], r["map"]): r.get(metric) for r in rows if r["condition"] == condition}
             scenes = sorted({r["scene"] for r in rows})
@@ -470,11 +540,18 @@ def main():
     parser.add_argument("--jobs", type=int, default=8)
     parser.add_argument("--scenes", type=int, help="override the scene count")
     parser.add_argument("--output", type=Path, help="override the output directory")
+    parser.add_argument("--seed", type=int, help="override the scene seed")
+    parser.add_argument("--cpu", action="store_true", help="do not use the GPU kernels (ia3r.gpu)")
+    parser.add_argument("--gpu-slots", type=int, default=3, help="worker processes on the GPU at once")
     args = parser.parse_args()
     os.chdir(ROOT)
     cfg = yaml.safe_load(args.config.read_text())
     if args.scenes is not None:
         cfg["scenes"] = args.scenes
+    if args.seed is not None:
+        cfg["seed"] = args.seed
+    use_gpu = gpu.available() and not args.cpu
+    print(f"decision geometry, voxel budgets and free-space check on the {'GPU' if use_gpu else 'CPU'}", flush=True)
     comparison = yaml.safe_load(Path(cfg["comparison_config"]).read_text())
     baseline = yaml.safe_load(Path(cfg["baseline_config"]).read_text())
     evaluation = yaml.safe_load(Path(cfg["evaluation_config"]).read_text())
@@ -483,11 +560,14 @@ def main():
                     hi=np.asarray(evaluation["gripper"]["open_envelope_hi_m"]), margin=evaluation["passage_margin_m"])
     output = args.output or Path(cfg["output"])
     (output / "figures").mkdir(parents=True, exist_ok=True)
+    (output / "candidates").mkdir(exist_ok=True)
     os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     context = multiprocessing.get_context("spawn")
-    with ProcessPoolExecutor(max_workers=args.jobs, mp_context=context) as pool:
-        futures = [pool.submit(simulate, i, cfg, comparison, baseline, settings, envelope)
+    slots = context.BoundedSemaphore(args.gpu_slots)
+    with ProcessPoolExecutor(max_workers=args.jobs, mp_context=context, initializer=gpu.share,
+                             initargs=(slots,)) as pool:
+        futures = [pool.submit(simulate, i, cfg, comparison, baseline, settings, envelope, use_gpu, output)
                    for i in range(cfg["scenes"])]
         results = []
         for f in futures:

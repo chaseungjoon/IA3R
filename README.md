@@ -105,8 +105,12 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run python scripts/run_scenario_a_ba
 uv run python scripts/annotate_scenario_a_episodes.py --target-baseline outputs/scenario_a/target_window
 uv run python scripts/define_scenario_a_eval_regions.py   # → outputs/scenario_a/eval_regions
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run python scripts/compare_scenario_a_roi.py --jobs 8   # → outputs/scenario_a/comparison
-# simulation with known geometry (needs the sim group and the Menagerie gripper, see below)
-uv run python scripts/simulate_scenario_a.py --jobs 10   # → outputs/scenario_a/sim
+# simulation with known geometry (needs the sim and gpu groups and the Menagerie gripper, see below)
+uv run python scripts/simulate_scenario_a.py --jobs 8   # → outputs/scenario_a/sim
+# step 7: dev scenes (seed 0) and 400 held-out scenes (seed 1), then why the map planners abstain
+uv run python scripts/simulate_scenario_a.py --jobs 8 --output outputs/scenario_a/sim_step7_fixed
+uv run python scripts/simulate_scenario_a.py --jobs 8 --seed 1 --scenes 400 --output outputs/scenario_a/sim_step7_eval
+uv run python scripts/diagnose_scenario_a_abstention.py outputs/scenario_a/sim_step7_fixed
 ```
 
 - **Selection.** The task rule (`ia3r.droid_index`) gives 59 LeRobot `cadene/droid` tasks and 62 episodes.
@@ -149,12 +153,17 @@ uv run python scripts/simulate_scenario_a.py --jobs 10   # → outputs/scenario_
   - Metrics: ① held-out reprojection in the region and its contact part, ② nearest-neighbour distance to the reference in the region, ③ signed clearance of the gripper body at every approach pose vs the reference, false collisions (a point > 5 mm inside the body) on the recorded approach more than 10 cm from the grasp, where it was collision-free, and the point spread between the pads vs the reference and the held gripper opening.
   - Outputs are `maps.csv` (episode × map), `episodes.csv`, `clearance.csv`, `per_view.csv`, `summary.md` (medians, paired win/loss with sign tests) and `figures/paired_differences.png`.
 - **Simulation (PLAN.md §8.3 step 6).** `scripts/simulate_scenario_a.py` repeats the same-budget comparison in MuJoCo, where the geometry is known, and executes the chosen grasps in physics. Settings are in `configs/scenario_a_sim.yaml`; the scene module is `ia3r.sim`.
-  - Setup: `uv sync --group sim` (MuJoCo), then a sparse clone of [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) at commit `526cc497b73413ecd990200b926be9357c6e6b26` with `robotiq_2f85/` into `data/sim/menagerie`. Rendering uses EGL.
+  - Setup: `uv sync --group sim --group gpu` (MuJoCo, and torch for CUDA 13), then a sparse clone of [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) at commit `526cc497b73413ecd990200b926be9357c6e6b26` with `robotiq_2f85/` into `data/sim/menagerie`. Rendering uses EGL.
   - Each seeded scene is a utensil crock with one free target tool and static neighbours, all boxes. The nominal grasp is the true handle grasp plus detector-like noise; ROIs are built from it. 40 wrist frames give ideal (rendered) depth and SGBM stereo depth with the DROID baseline settings, cleaned as in the ROI comparison.
   - Maps: uniform 5 mm, contact and approach ROIs and their shifted controls at the same budget, and the 2 mm reference. Geometry metrics compare them with the true surfaces in the descent region and the true pad region.
   - Planner (`ia3r.decisions.choose_grasp`): the same for every map and for the true surfaces. Of 525 candidates around the nominal grasp, it keeps those whose straight swept body clears every point by 2 mm and that pass `closing_check`, then maximises min(clearance, 5 mm) with ties going to the candidate nearest the nominal. The body is `Scene.hull_boxes`: exact boxes per 10 mm slice of the open gripper's collision hulls.
   - Every choice (and the unplanned nominal) is executed: success = lifted 10 cm with both pads on the target; clean = also no other contact on the way in and the target not pushed.
-  - Outputs are `maps.csv` (scene × depth condition × map/planner), `scenes.csv`, `config.json`, `summary.md` (medians, paired sign tests, per-scene outcomes) and `figures/sim_comparison.png`. 60 scenes take about 45 min on 10 CPU workers (about 4.6 GB each).
+  - Outputs are `maps.csv` (scene × depth condition × map/planner), `scenes.csv`, `config.json`, `summary.md` (medians, paired sign tests, per-scene outcomes), `figures/sim_comparison.png` and `candidates/scene_NNN.npz` (every candidate's checks on every map and on the true surfaces).
+  - GPU (`ia3r.gpu`): swept clearance, closing check, voxel budget search, ROI membership and the free-space check run on CUDA when torch is installed (`--cpu` turns this off). `tests/test_gpu.py` checks each kernel against its CPU version. SGBM stays on the CPU, because a CUDA matcher computes different depth. A scene takes about 55 s instead of 263 s. Rerunning the step-6 seed gives the same abstentions, successes, completeness and width errors. Stereo inputs vary by a few points between runs even on the CPU.
+  - Memory: each worker holds about 4–5 GB of RAM and one CUDA context. Workers take turns on the GPU through `--gpu-slots` (default 3; use 1 with 8 workers on a 12 GB card). On a 60 GB machine use at most 8 workers, and cap the run, e.g. `systemd-run --user -p MemoryMax=44G -p MemorySwapMax=0 …`, so that a run over budget is killed instead of the desktop session.
+- **Abstention diagnosis (PLAN.md §8.3 step 7).** `scripts/diagnose_scenario_a_abstention.py <sim output>` reads the candidate dumps. For every map it counts how often each check (clearance ≥ 2 mm, ≥ 5 points between the fingers, pad contact, one cluster) rejects candidates that are feasible on the true surfaces. For every abstention it also reports which single check, if dropped, would leave a feasible candidate. Two fixes came out of the seed-0 diagnosis and were fixed before the seed-1 run:
+  - `camera.depth_offsamples: 0`: ideal depth is rendered with one sample per pixel. MuJoCo's default 4× multisampled depth put silhouette pixels in front of every surface, and one such point blocked all truth-feasible candidates of a scene. RGB and the stereo pair stay multisampled.
+  - `grasp.pad_rules: [strict, zone]`: both pad-contact rules run side by side (rows `ideal`, `stereo` and `ideal+zone`, `stereo+zone`). `zone` looks for the outermost points only at the pads' height. A wrist camera coming from above sees a handle's whole top but often only one side at pad height, and the strict rule then rejects grasps the pads would close fine.
 
 ## Method summary
 

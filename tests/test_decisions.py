@@ -86,3 +86,21 @@ def test_closing_check_counts_region_points_pad_contacts_and_clusters():
     assert not closing_check(np.eye(4), neighbour, *region, *pad, 0.006, 0.002)[2]
     corner = np.vstack([handle, [[0.018, 0.012, 0.14]]])  # outermost point beside the pads: a finger edge hits it
     assert not closing_check(np.eye(4), corner, *region, *pad, 0.006, 0.002)[1]
+
+
+def test_closing_zone_ignores_the_top_of_a_handle_whose_far_side_is_unseen():
+    region = (np.array([-0.0195, -0.0426, 0.1033]), np.array([0.0195, 0.0426, 0.1628]))
+    pad_lo, pad_hi = np.array([-0.011, -0.0425, 0.125]), np.array([0.011, 0.0425, 0.163])
+    # handle 10 mm thick along y: the whole top cap (z = 0.11) is seen, but at pad height only the near side y = -5 mm
+    top = [[0, y, 0.11] for y in np.linspace(-0.005, 0.005, 6)]
+    near = [[0, -0.005, z] for z in np.linspace(0.13, 0.16, 6)]
+    seen = np.array(top + near)
+    args = (np.eye(4), seen, *region, pad_lo, pad_hi, 0.006, 0.002)
+    assert not closing_check(*args)[1]
+    assert closing_check(*args, zone=True)[1]
+    # both sides seen at pad height: both rules accept
+    both = np.array(top + near + [[0, 0.005, z] for z in np.linspace(0.13, 0.16, 6)])
+    assert closing_check(np.eye(4), both, *region, pad_lo, pad_hi, 0.006, 0.002)[1]
+    # a wider part at pad height than the pads' x–z extent reaches (x beyond the pad) still fails with zone
+    wide = np.array(near + [[0.015, 0.02, 0.14]])
+    assert not closing_check(np.eye(4), wide, *region, pad_lo, pad_hi, 0.006, 0.002, zone=True)[1]

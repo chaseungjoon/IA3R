@@ -83,7 +83,9 @@ def self_masked(run, body, self_filter):
     return lambda observation: replace(v := run.view(observation), valid=v.valid & ~mask), float(mask.mean())
 
 
-def fuse(view, run, fusion, workspace, rows, body, grow, free_space):
+def fuse(view, run, fusion, workspace, rows, body, grow, free_space, check=see_through):
+    """Masked, self-filtered fusion points; ``check`` is the free-space test (ia3r.gpu.see_through gives the same
+    result on the GPU)."""
     xyz, rgb, source, removed, total = [], [], [], 0, 0
     for observation in fusion:
         s = sample(view(observation), workspace, rows)
@@ -94,7 +96,7 @@ def fuse(view, run, fusion, workspace, rows, body, grow, free_space):
         removed += int(own.sum())
         total += len(s.xyz)
     xyz, rgb, source = np.concatenate(xyz), np.concatenate(rgb), np.concatenate(source)
-    keep, _, _ = see_through(xyz, source, [view(o) for o in fusion], rows, free_space["margin_m"],
+    keep, _, _ = check(xyz, source, [view(o) for o in fusion], rows, free_space["margin_m"],
                              free_space["min_views"], free_space["gap"])
     return xyz[keep], rgb[keep], removed / total, float(1 - keep.mean())
 
