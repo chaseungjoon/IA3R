@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Contact ROI voxel map: DROID 39 episodes, sim 400 scenes</title>
+<style>
+  @page { size: 297mm 167mm; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { font-family: "Noto Sans CJK KR", sans-serif; font-size: 13pt; line-height: 1.45; color: #1b1b1b;
+         counter-reset: page; }
+  .slide { width: 297mm; height: 167mm; padding: 9mm 14mm 11mm; position: relative; overflow: hidden;
+           display: flex; flex-direction: column; break-after: page; counter-increment: page; }
+  .slide:last-child { break-after: auto; }
+  .slide::after { content: counter(page); position: absolute; right: 14mm; bottom: 5mm; font-size: 10pt; color: #999; }
+  h1 { font-size: 19pt; margin: 0 0 1mm; }
+  h2 { font-size: 18pt; margin: 0 0 4mm; padding-bottom: 1.5mm; border-bottom: 0.6pt solid #999; }
+  h3 { font-size: 13pt; margin: 0 0 1.5mm; }
+  p { margin: 0 0 2.5mm; }
+  ul, ol { margin: 0 0 3mm; padding-left: 19px; }
+  li { margin: 0 0 1.3mm; }
+  li > ul { margin-top: 1mm; }
+  .sub { color: #666; margin: 0 0 5mm; }
+  .note { font-size: 11pt; color: #555; }
+  .row { display: flex; gap: 9mm; min-height: 0; }
+  .grow { flex: 1 1 0; min-height: 0; }
+  .col { display: flex; flex-direction: column; min-height: 0; }
+  figure { margin: 0; display: flex; flex-direction: column; justify-content: center; min-height: 0; }
+  figure img { min-height: 0; min-width: 0; width: 100%; height: auto; object-fit: contain; flex: 0 1 auto; }
+  figcaption { font-size: 10.5pt; color: #555; line-height: 1.35; margin-top: 1.5mm; }
+  table { border-collapse: collapse; font-size: 12pt; width: 100%; margin: 0 0 2.5mm;
+          border-top: 1.2pt solid #1b1b1b; border-bottom: 1.2pt solid #1b1b1b; }
+  thead th { border-bottom: 0.6pt solid #1b1b1b; white-space: nowrap; }
+  td:first-child { white-space: nowrap; }
+  th, td { padding: 1.1mm 2.5mm; text-align: right; vertical-align: top; }
+  th:first-child, td:first-child { text-align: left; }
+  td.l, th.l { text-align: left; }
+  tr.sep td { border-top: 0.4pt solid #bbb; }
+  .b { font-weight: 700; }
+  .flow { display: flex; align-items: stretch; margin: 0 0 4mm; }
+  .flow .step { flex: 1; border: 0.6pt solid #777; padding: 2mm 3mm; font-size: 11.5pt; line-height: 1.35; }
+  .flow .step > b:first-child { display: block; margin-bottom: 1mm; }
+  .flow .arrow { align-self: center; padding: 0 2mm; color: #777; }
+</style>
+</head>
+<body>
+
+<!-- 1 -->
+<section class="slide">
+<h1>Contact ROI voxel map</h1>
+<p class="sub">DROID 39 episodes, MuJoCo sim 400 scenes</p>
+<div class="row grow">
+  <div style="width: 50%">
+    <h3>Question</h3>
+    <p>같은 point budget에서 grasp contact 영역만 2 mm voxel로 저장하면</p>
+    <ol>
+      <li>contact 영역의 geometry가 개선되는가</li>
+      <li>grasp success rate가 개선되는가</li>
+    </ol>
+    <h3>Takeaway</h3>
+    <ul>
+      <li>효과는 ROI 위치에서 옴 (shifted ROI = uniform).</li>
+      <li>이 scene 분포에서는 5 mm map으로도 planner가 같은 grasp를 선택 → success rate 동일.</li>
+      <li>stereo의 success 손실 (GT surface 대비 약 −30 scenes)은 resolution이 아니라 unobserved surface가 원인.</li>
+    </ul>
+  </div>
+  <div style="width: 50%">
+    <h3>Result</h3>
+    <table>
+      <thead><tr><th></th><th class="l">DROID (39 ep)</th><th class="l">Sim (400 scenes)</th></tr></thead>
+      <tr><td>Geometry</td><td class="l b">improved (37/39)</td><td class="l b">improved (400/400)</td></tr>
+      <tr><td>Grasp success</td><td class="l">측정 불가</td><td class="l b">same</td></tr>
+      <tr><td>Shifted ROI (control)</td><td class="l">no effect</td><td class="l">no effect</td></tr>
+    </table>
+    <p class="note">괄호: contact ROI가 uniform 5 mm보다 좋은 episode/scene 수.<br>
+    Grasp success의 paired 차이 (contact ROI만 성공 / uniform만 성공): ideal 2 / 0, stereo 7 / 5.</p>
+  </div>
+</div>
+</section>
+
+<!-- 2 -->
+<section class="slide">
+<h2>Method: 같은 point 수의 세 map</h2>
+<div class="row">
+  <div style="width: 50%">
+    <table>
+      <thead><tr><th>Map</th><th class="l">ROI 안</th><th class="l">ROI 밖</th><th class="l">Role</th></tr></thead>
+      <tr><td>uniform 5 mm</td><td class="l">5 mm</td><td class="l">5 mm</td><td class="l">baseline</td></tr>
+      <tr><td>contact ROI</td><td class="l">2 mm</td><td class="l">budget에 맞춰 조정</td><td class="l">proposed</td></tr>
+      <tr><td>shifted ROI</td><td class="l">2 mm</td><td class="l">budget에 맞춰 조정</td><td class="l">control</td></tr>
+    </table>
+    <p class="note">세 map 모두 같은 input points에서 생성. 총 point 수는 uniform 5 mm의 ±5% 이내 (ROI 밖 voxel size로 조정).</p>
+  </div>
+  <ul style="width: 50%; font-size: 12pt">
+    <li><b>Contact ROI</b>: grasp 시점 두 pad 사이 공간 (22 × 85 × 37.5 mm) + 2 cm margin.</li>
+    <li>ROI 배치에는 grasp pose가 필요. DROID: 기록된 실제 grasp (oracle). Sim: GT grasp + detector 수준 noise (median 8.5 mm, 6.3°) = <b>nominal grasp</b>.</li>
+    <li><b>Shifted ROI</b>: 같은 box를 approach 방향에 수직으로 12 cm 이동. 효과가 위치에서 오는지 확인하는 control.</li>
+  </ul>
+</div>
+<figure class="grow">
+  <img src="sim_en_cloud.png" alt="">
+  <figcaption>Sim scene, contact ROI (yellow box) 주변 단면. 회색 = GT surface, 파란 점 = map points. 총 약 21k points로 동일, box 안 points는 contact ROI가 약 5.8×.</figcaption>
+</figure>
+</section>
+
+<!-- 3 -->
+<section class="slide">
+<h2>Experiments: DROID와 sim</h2>
+<div class="row grow">
+  <div class="col" style="width: 58%">
+    <table style="font-size: 11.5pt">
+      <thead><tr><th></th><th class="l">DROID (real)</th><th class="l">MuJoCo sim</th></tr></thead>
+      <tr><td>Data</td><td class="l">tool-from-holder 62 ep → raw stereo 있는 41 → calibration check 통과 39 (5 labs)</td><td class="l">holder + target tool + distractor 3개, random 400 scenes (seed 1)</td></tr>
+      <tr><td>Input</td><td class="l">기록된 approach 구간의 wrist frames</td><td class="l">random start → pregrasp (grasp 10 cm 위), wrist 40 frames</td></tr>
+      <tr><td>Depth</td><td class="l">stereo</td><td class="l">ideal, stereo (다음 쪽)</td></tr>
+      <tr><td>GT geometry</td><td class="l">없음</td><td class="l">있음 (전체 surface 1 mm sampling)</td></tr>
+      <tr><td>Evaluation</td><td class="l">held-out frame reprojection</td><td class="l">GT 비교 + physics grasp 실행</td></tr>
+    </table>
+    <p class="note">Sim 목적: DROID에서 측정 불가한 GT geometry와 grasp success 측정. Gripper (Robotiq 2F-85), wrist camera pose·intrinsics·stereo baseline은 DROID와 동일.</p>
+  </div>
+  <figure class="grow">
+    <img src="sim_en_scene.png" alt="">
+    <figcaption>Sim scene. 왼쪽: pregrasp 시점 external view. 오른쪽: 같은 시점 wrist image + contact ROI. Target = 주황색 tool.</figcaption>
+  </figure>
+</div>
+</section>
+
+<!-- 4 -->
+<section class="slide">
+<h2>Depth condition: ideal vs stereo</h2>
+<div class="row">
+  <div style="width: 48%">
+    <ul>
+      <li>DROID wrist camera (ZED Mini)는 depth sensor가 아닌 <b>stereo camera</b> (baseline 6.3 cm).</li>
+      <li>depth = f · B / disparity. Disparity는 OpenCV <b>SGBM</b>으로 계산. Matching 실패 pixel은 depth 없음.</li>
+    </ul>
+  </div>
+  <div style="width: 52%">
+    <table style="font-size: 11.5pt">
+      <thead><tr><th>Condition</th><th class="l">Depth source</th><th class="l">목적</th></tr></thead>
+      <tr><td class="b">stereo</td><td class="l">sim에서 L/R image render → DROID와 동일한 SGBM 설정</td><td class="l">실제 sensor 조건 (hole, noise)</td></tr>
+      <tr><td class="b">ideal</td><td class="l">renderer depth buffer (GT depth)</td><td class="l">depth error 없이 resolution 효과만 분리</td></tr>
+    </table>
+    <p class="note">DROID data는 전부 stereo. 두 조건은 depth 외 모두 동일 (scene, frames, map 생성, evaluation).</p>
+  </div>
+</div>
+<figure class="grow">
+  <img src="depth_en.png" alt="">
+  <figcaption>같은 wrist view의 두 depth. (c) 검정 = depth 없음 (image 가장자리, 15 cm 미만 gripper, matching 실패).
+  양쪽 모두 valid한 pixel의 error는 작음 (400 scenes median 1.03 mm) → stereo의 손실은 accuracy보다 <b>missing pixels</b>.</figcaption>
+</figure>
+</section>
+
+<!-- 5 -->
+<section class="slide">
+<h2>Metrics</h2>
+<div class="row grow">
+  <div style="width: 50%">
+    <h3>DROID: held-out reprojection (GT 없음)</h3>
+    <ul>
+      <li><b>Held-out frames</b>: wrist frames 10장마다 1장 hold out, 양옆 2장씩 제외 (leakage 방지).</li>
+      <li><b>Eval region</b>: 기록된 approach 동안 open gripper의 swept volume + 2 cm. grasp 시점 pad 사이 포함.</li>
+      <li>Map points를 held-out camera로 projection, eval region pixel 단위로 비교.
+        <ul>
+          <li><b>coverage</b>: map point가 projection된 pixel 비율</li>
+          <li><b>depth MAE</b>: projected depth와 measured depth 차이 (mm)</li>
+        </ul>
+      </li>
+    </ul>
+  </div>
+  <div style="width: 50%">
+    <h3>Sim: GT geometry + physics</h3>
+    <ul>
+      <li><b>Pad-region completeness</b>: pad 영역의 visible GT surface points 중 2 mm 이내 map point가 있는 비율.</li>
+      <li><b>Handle width error</b>: nominal grasp의 pad 사이 map points로 잰 width (closing 방향, 2–98 percentile) vs GT width (mm).</li>
+      <li><b>Clean grasp success</b>: physics 실행 결과
+        <ul>
+          <li>lift ≥ 10 cm, 두 pad 모두 target 접촉</li>
+          <li>descent 중 collision 없음, target 이동 ≤ 5 mm</li>
+        </ul>
+      </li>
+    </ul>
+    <p class="note">통계: episode/scene 단위 paired 비교, sign test.</p>
+  </div>
+</div>
+</section>
+
+<!-- 6 -->
+<section class="slide">
+<h2>Grasp planner (sim)</h2>
+<p>모든 map에 같은 planner 사용. Map마다 다른 것은 check에 쓰는 points뿐.</p>
+<div class="flow">
+  <div class="step"><b>Candidates 525</b>nominal grasp 주변: yaw 7 × lateral 5 × fore-aft 5 × depth 3</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>Check (map points)</b>① 10 cm straight descent 중 clearance ≥ 2 mm<br>② closure: finger 사이 points ≥ 5, pad height의 양끝 points에 pad 2 mm 이내 접촉, 6 mm 초과 gap 없음</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>Select</b>통과 후보 중 max clearance (tie: nominal에 가까운 것). 통과 후보 없으면 <b>abstain</b> (= fail)</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>Execute</b>move → descend → close → lift 15 cm</div>
+</div>
+<div class="row grow">
+  <div style="width: 55%">
+    <h3>Baselines</h3>
+    <table style="font-size: 11.5pt">
+      <thead><tr><th>Condition</th><th class="l">설명</th></tr></thead>
+      <tr><td>uniform / contact ROI / shifted ROI</td><td class="l">각 map의 points로 planning</td></tr>
+      <tr><td>GT surface</td><td class="l">unobserved 포함 전체 GT surface로 planning. Map이 완벽할 때의 reference</td></tr>
+      <tr><td>no planning</td><td class="l">check 없이 nominal grasp 실행</td></tr>
+    </table>
+  </div>
+  <div style="width: 45%">
+    <h3>Planner validation</h3>
+    <p class="note">Random 후보 320개를 physics로 직접 실행. GT surface에서 check 통과한 후보의 precision 94% (79/84). 오류는 주로 false reject (conservative).</p>
+  </div>
+</div>
+</section>
+
+<!-- 7 -->
+<section class="slide">
+<h2>Result: DROID geometry</h2>
+<figure style="height: 60mm; flex: 0 0 auto">
+  <img src="droid_cloud_en.png" style="height: 100%" alt="">
+  <figcaption>Episode 05716. 왼쪽: wrist image + contact ROI. 오른쪽: box 주변 map points (총 약 43.8k points로 동일).</figcaption>
+</figure>
+<div class="row" style="margin-top: 2mm">
+  <table style="width: 56%; font-size: 11.5pt">
+    <thead><tr><th>Median (39 ep)</th><th>uniform 5 mm</th><th>contact ROI</th><th>shifted ROI</th></tr></thead>
+    <tr><td>eval region coverage</td><td>0.704</td><td class="b">0.850</td><td>0.685</td></tr>
+    <tr><td>eval region depth MAE (mm)</td><td>39.0</td><td class="b">22.6</td><td>40.1</td></tr>
+    <tr class="sep"><td>pad box coverage*</td><td>0.700</td><td class="b">0.972</td><td>0.673</td></tr>
+    <tr><td>pad box depth MAE (mm)*</td><td>32.7</td><td class="b">8.6</td><td>35.6</td></tr>
+    <tr class="sep"><td>outside-region coverage</td><td>0.851</td><td>0.833</td><td>0.851</td></tr>
+  </table>
+  <ul style="width: 44%; font-size: 12pt">
+    <li>Coverage: contact ROI &gt; uniform in 37/39 ep (p = 3×10⁻⁹). Shifted ROI vs uniform: 15 / 24, p = 0.2.</li>
+    <li>Uniform의 큰 MAE: point 사이 hole로 background points가 projection됨. 3 cm 넘게 뒤에 맺힌 pixel 비율 uniform 18%, 2 mm 5%.</li>
+    <li>Cost: outside-region coverage −0.6%p (median).</li>
+  </ul>
+</div>
+<p class="note" style="margin: 0">* pad box가 held-out image에 50 px 이상 보인 34 ep.</p>
+</section>
+
+<!-- 8 -->
+<section class="slide">
+<h2>Result: sim geometry</h2>
+<div class="row grow">
+  <div class="col" style="width: 52%">
+    <table style="font-size: 11.5pt">
+      <thead><tr><th>Median (400)</th><th>Depth</th><th>uniform</th><th>contact ROI</th><th>shifted ROI</th></tr></thead>
+      <tr><td rowspan="2">pad-region<br>completeness</td><td>ideal</td><td>0.645</td><td class="b">0.983</td><td>0.643</td></tr>
+      <tr><td>stereo</td><td>0.303</td><td class="b">0.466</td><td>0.305</td></tr>
+      <tr class="sep"><td rowspan="2">width error (mm)</td><td>ideal</td><td>1.27</td><td class="b">0.94</td><td>1.25</td></tr>
+      <tr><td>stereo</td><td>4.18</td><td class="b">3.84</td><td>4.04</td></tr>
+    </table>
+    <ul style="font-size: 12pt">
+      <li>Completeness: contact ROI &gt; uniform in 400/400 scenes (ideal, stereo 모두). Width error: ideal 302 / 98, stereo 207 / 98.</li>
+      <li>Shifted ROI = uniform. DROID와 같은 결론.</li>
+      <li>Stereo completeness 상한: 2 mm uniform map도 0.484. 측정되지 않은 surface는 resolution으로 복원 불가.</li>
+    </ul>
+  </div>
+  <figure class="grow">
+    <p class="note" style="margin: 0"><b>ideal</b></p>
+    <img src="sim_en_cloud.png" alt="">
+    <p class="note" style="margin: 1mm 0 0"><b>stereo</b></p>
+    <img src="sim_stereo_en_cloud.png" alt="">
+    <figcaption>같은 scene의 handle 단면. Stereo는 point가 흩어지고 오른쪽 side face에 point가 거의 없음.</figcaption>
+  </figure>
+</div>
+</section>
+
+<!-- 9 -->
+<section class="slide">
+<h2>Result: grasp success</h2>
+<div class="row grow">
+  <figure style="width: 58%">
+    <img src="success_en.png" alt="">
+    <figcaption>Clean grasp success rate, 400 scenes (막대 위 = 성공 scene 수). y축 0.6부터.</figcaption>
+  </figure>
+  <div class="col" style="width: 42%">
+    <h3>contact ROI vs uniform: same</h3>
+    <table style="font-size: 11.5pt">
+      <thead><tr><th>Depth</th><th>ROI only</th><th>uniform only</th><th>95% CI</th></tr></thead>
+      <tr><td>ideal</td><td>2</td><td>0</td><td>−0.2 ~ +1.2%p</td></tr>
+      <tr><td>stereo</td><td>7</td><td>5</td><td>−1.2 ~ +2.2%p</td></tr>
+    </table>
+    <p class="note">나머지 scenes는 두 map 결과 동일.</p>
+    <ul style="font-size: 12pt">
+      <li>Planning 자체의 효과: approach collision 70/400 (no planning) → 0/400 (모든 map).</li>
+      <li>Ideal: map planning ≈ GT surface (374).</li>
+      <li>Stereo: GT surface 대비 약 −30 scenes.</li>
+    </ul>
+  </div>
+</div>
+</section>
+
+<!-- 10 -->
+<section class="slide">
+<h2>Analysis</h2>
+<div class="row grow">
+  <div style="width: 50%">
+    <h3>Success rate가 같은 이유</h3>
+    <ul>
+      <li>Handle median 21.9 × 13.2 mm. 5 mm voxel로도 width·position 식별 가능.</li>
+      <li>후보별 clearance error (ideal): uniform 0.17 mm, contact ROI 0.08 mm. Check threshold 2 mm 대비 작아 판정이 거의 바뀌지 않음.</li>
+      <li>GT 기준 graspable 후보 선택 (ideal): uniform 371, contact ROI 373 / 400.</li>
+    </ul>
+  </div>
+  <div style="width: 50%">
+    <h3>Stereo 손실의 원인: unobserved surface</h3>
+    <ul>
+      <li>위에서 접근하는 wrist camera는 pad 높이에서 side face 한쪽만 보는 경우가 많음.</li>
+      <li>현재 map은 point가 없는 곳을 free space로 취급 → GT surface에서 feasible한 후보 중 closure check 37%, clearance check 23%를 stereo map이 reject.</li>
+      <li>Voxel 크기와 무관. 필요한 것은 unknown과 free를 구분하는 표현.</li>
+    </ul>
+  </div>
+</div>
+</section>
+
+<!-- 11 -->
+<section class="slide">
+<h2>실험 중 수정 사항</h2>
+<p>원인 분석은 seed 0 (60 scenes), 규칙 고정 후 seed 1 (400 scenes)에서 측정. 앞의 결과는 모두 수정 후 값.</p>
+<table style="font-size: 11.5pt">
+  <thead><tr><th style="white-space: nowrap">Issue</th><th class="l">Cause</th><th class="l">Fix</th><th class="l">Effect</th></tr></thead>
+  <tr><td style="white-space: nowrap">ideal depth artifact</td><td class="l">MuJoCo 기본 rendering (4× MSAA)이 object edge pixel depth를 실제 surface보다 앞에 둠. 한 scene에서는 이 point 하나가 feasible 후보 170개를 모두 block.</td><td class="l">depth만 1 sample/pixel로 render (RGB 유지)</td><td class="l">abstain 8–10 → 3–4 (60 scenes)</td></tr>
+  <tr><td style="white-space: nowrap">closure check</td><td class="l">finger 사이 points 중 최외곽 point에 pad 접촉을 요구. side face 한쪽만 보이면 최외곽 point가 pad보다 위 (palm 쪽)에 있어 valid grasp도 reject.</td><td class="l">pad height (flange 아래 125–163 mm) points만으로 최외곽 판정</td><td class="l">stereo uniform success 276 → 343 / 400</td></tr>
+  <tr><td style="white-space: nowrap">runtime</td><td class="l">clearance·closure check, voxel budget search, free-space check가 CPU에서 263 s/scene</td><td class="l">GPU (torch)로 이전, CPU 결과와 일치 확인. SGBM은 CPU 유지 (GPU matcher는 depth가 달라 DROID parity 깨짐)</td><td class="l">55 s/scene, 400 scenes 약 80 min</td></tr>
+</table>
+</section>
+
+<!-- 12 -->
+<section class="slide">
+<h2>Summary, limitations, discussion</h2>
+<div class="row grow">
+  <div style="width: 50%">
+    <h3>Summary</h3>
+    <ul>
+      <li><b>Geometry: improved.</b> DROID 37/39, sim 400/400. Shifted ROI는 효과 없음 → 위치 효과.</li>
+      <li><b>Grasp success: same.</b> 5 mm map으로도 같은 grasp 선택. Success rate를 바꾼 요인은 check 규칙과 stereo의 unobserved surface.</li>
+    </ul>
+    <h3>Limitations</h3>
+    <ul class="note">
+      <li>Sim object는 box primitive, distractor는 고정.</li>
+      <li>Stereo error는 SGBM error만 포함 (calibration error, reflection, lighting 변화 없음).</li>
+      <li>Approach는 straight descent만. Grasp pose는 GT + noise (detector 없음).</li>
+    </ul>
+  </div>
+  <div style="width: 50%">
+    <h3>Discussion</h3>
+    <ol>
+      <li>5 mm가 실패하는 scene에서 재비교 여부: distractor 간격을 finger 두께 + 수 mm로 축소, 또는 더 얇은 handle.</li>
+      <li>Primary metric: grasp success rate vs geometry metric.</li>
+      <li>Observed free space 저장으로 unknown / free 구분 여부.</li>
+      <li>남은 구현: handle detector, RRT-Connect path 기반 approach ROI, scenario B (dish rack에서 접시 꺼내기).</li>
+    </ol>
+  </div>
+</div>
+</section>
+
+</body>
+</html>

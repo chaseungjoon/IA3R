@@ -1,8 +1,9 @@
 """Simulation scene for the 12/15 meeting: an outside view (gripper at the nominal pregrasp), the wrist view with the
-contact ROI, and the uniform 5 mm, contact-ROI and shifted-ROI maps (ideal depth, same budget) close up in the ROI
+contact ROI, and the uniform 5 mm, contact-ROI and shifted-ROI maps (ideal or stereo depth, same budget) close up in the ROI
 frame, over the true surfaces.
 
     uv run python docs/meeting/1215/sim_fig.py docs/meeting/1215/sim.png --scene 4   # → sim_scene.png, sim_cloud.png
+    uv run python docs/meeting/1215/sim_fig.py docs/meeting/1215/sim_stereo.png --scene 4 --depth stereo
 """
 
 import argparse
@@ -17,10 +18,16 @@ import numpy as np  # noqa: E402
 import yaml  # noqa: E402
 from matplotlib import pyplot as plt  # noqa: E402
 
+EN = False
+
+
+def tr(ko, en):
+    return en if EN else ko
+
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def capture(index):
+def capture(index, depth="ideal"):
     os.chdir(ROOT)
     sys.path.insert(0, str(ROOT / "scripts"))
     import simulate_scenario_a as S
@@ -29,7 +36,7 @@ def capture(index):
     from ia3r import gpu
 
     cfg = yaml.safe_load(Path("configs/scenario_a_sim.yaml").read_text())
-    cfg["depth"] = ["ideal"]
+    cfg["depth"] = [depth]
     comparison = yaml.safe_load(Path(cfg["comparison_config"]).read_text())
     baseline = yaml.safe_load(Path(cfg["baseline_config"]).read_text())
     evaluation = yaml.safe_load(Path(cfg["evaluation_config"]).read_text())
@@ -78,8 +85,8 @@ def render_outside(scene, state, ee, cfg):
     return renderer.render().copy()
 
 
-def draw(index, output):
-    kept = capture(index)
+def draw(index, output, depth="ideal"):
+    kept = capture(index, depth)
     scene, cfg = kept["scene"], kept["cfg"]
     nominal = kept["nominal"]
     pregrasp = nominal.copy()
@@ -103,18 +110,18 @@ def draw(index, output):
     _, cloud_axes = plt.subplots(1, 3, figsize=(9.0, 2.9), layout="constrained")
     axes = list(scene_axes) + list(cloud_axes)
     axes[0].imshow(outside)
-    axes[0].set_title("MuJoCo 장면 (그리퍼는 pregrasp)", fontsize=9)
+    axes[0].set_title(tr("MuJoCo 장면 (그리퍼는 pregrasp)", "MuJoCo scene (gripper at pregrasp)"), fontsize=9)
     axes[1].imshow(wrist)
     for i, j in edges:
         axes[1].plot(cu[[i, j]], cv[[i, j]], color="#ffb000", lw=1.3)
     axes[1].set_xlim(0, wrist.shape[1])
     axes[1].set_ylim(wrist.shape[0], 0)
-    axes[1].set_title("손목 영상과 접촉 ROI", fontsize=9)
+    axes[1].set_title(tr("손목 영상과 접촉 ROI", "wrist image + contact ROI"), fontsize=9)
     margin = 0.012
     truth = (kept["truth"].astype(float) - grasp[:3, 3]) @ grasp[:3, :3] - centre
     tnear = np.all(np.abs(truth) <= half + margin, axis=1) & kept["target"]
-    for ax, (title, name) in zip(axes[2:], [("균일 5 mm", "uniform"), ("접촉 ROI", "contact"),
-                                            ("옮긴 ROI (대조군)", "shifted_contact")], strict=True):
+    for ax, (title, name) in zip(axes[2:], [(tr("균일 5 mm", "uniform 5 mm"), "uniform"), (tr("접촉 ROI", "contact ROI"), "contact"),
+                                            (tr("옮긴 ROI (대조군)", "shifted ROI (control)"), "shifted_contact")], strict=True):
         m = kept["maps"][name]
         local = (m.xyz.astype(float) - grasp[:3, 3]) @ grasp[:3, :3] - centre
         near = np.all(np.abs(local) <= half + margin, axis=1)
@@ -126,7 +133,8 @@ def draw(index, output):
         ax.set_xlim(-hy - margin * 1000, hy + margin * 1000)
         ax.set_ylim(hz + margin * 1000, -hz - margin * 1000)
         ax.set_aspect("equal")
-        ax.set_title(f"{title}\n상자 안 {int(inside.sum()):,}점 (전체 {len(m):,}점)", fontsize=9)
+        ax.set_title(title + tr("\n상자 안 {:,}점 (전체 {:,}점)", "\n{:,} pts in box ({:,} total)").format(int(inside.sum()), len(m)),
+                     fontsize=9)
     for ax in axes:
         ax.set_xticks([])
         ax.set_yticks([])
@@ -138,8 +146,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("output", type=Path)
     parser.add_argument("--scene", type=int, default=4)
+    parser.add_argument("--depth", choices=["ideal", "stereo"], default="ideal")
+    parser.add_argument("--en", action="store_true", help="English labels")
     args = parser.parse_args()
-    draw(args.scene, args.output.resolve())
+    global EN
+    EN = args.en
+    draw(args.scene, args.output.resolve(), args.depth)
 
 
 if __name__ == "__main__":

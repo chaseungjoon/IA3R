@@ -17,6 +17,12 @@ import numpy as np  # noqa: E402
 import yaml  # noqa: E402
 from matplotlib import pyplot as plt  # noqa: E402
 
+EN = False
+
+
+def tr(ko, en):
+    return en if EN else ko
+
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -93,11 +99,12 @@ def draw(episode_id, output, frame=0.5, pad=40, dot=0.5):
         ax.plot(cu[[i, j]], cv[[i, j]], color="#ffb000", lw=1.4)
     ax.set_xlim(max(0, cu.min() - 4 * pad), min(view.shape[1], cu.max() + 4 * pad))
     ax.set_ylim(min(view.shape[0], cv.max() + 3 * pad), max(0, cv.min() - 3 * pad))
-    ax.set_title("손목 영상과 접촉 ROI (노란 상자)", fontsize=9)
+    ax.set_title(tr("손목 영상과 접촉 ROI (노란 상자)", "wrist image + contact ROI (yellow box)"), fontsize=9)
     ax.set_xticks([])
     ax.set_yticks([])
-    titles = [("균일 5 mm (기준선)", "uniform"), ("접촉 ROI: 상자 안 2 mm", "contact"),
-              ("옮긴 ROI (대조군)", "shifted_contact")]
+    titles = [(tr("균일 5 mm (기준선)", "uniform 5 mm (baseline)"), "uniform"),
+              (tr("접촉 ROI: 상자 안 2 mm", "contact ROI: 2 mm in box"), "contact"),
+              (tr("옮긴 ROI (대조군)", "shifted ROI (control)"), "shifted_contact")]
     for ax, (title, name) in zip(axes[1:], titles, strict=True):
         m = maps[name]
         local = (m.xyz.astype(float) - grasp[:3, 3]) @ grasp[:3, :3] - centre
@@ -112,7 +119,8 @@ def draw(episode_id, output, frame=0.5, pad=40, dot=0.5):
         ax.set_aspect("equal")
         ax.set_xticks([])
         ax.set_yticks([])
-        ax.set_title(f"{title}\n상자 안 {int(inside.sum()):,}점 (전체 {len(m):,}점)", fontsize=9)
+        ax.set_title(title + tr("\n상자 안 {:,}점 (전체 {:,}점)", "\n{:,} pts in box ({:,} total)").format(int(inside.sum()), len(m)),
+                     fontsize=9)
     fig.savefig(output, dpi=200)
 
 
@@ -123,7 +131,10 @@ def main():
     parser.add_argument("--frame", type=float, default=0.5, help="viewpoint: fraction along the fusion frames")
     parser.add_argument("--pad", type=float, default=40, help="crop margin around the ROI (px)")
     parser.add_argument("--dot", type=float, default=0.5, help="dot size (pt²)")
+    parser.add_argument("--en", action="store_true", help="English labels")
     args = parser.parse_args()
+    global EN
+    EN = args.en
     draw(args.episode, args.output.resolve(), args.frame, args.pad, args.dot)
 
 
