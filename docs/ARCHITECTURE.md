@@ -1,6 +1,6 @@
 # Architecture
 
-This document is the architecture figure required by PLAN.md §1 and §4. It shows the first-step data flow, which is the same for every compared map.
+The CLVR experiment uses the same prepared wrist RGB-D input and held-out views for every map. The [research plan](../PLAN.md) gives the experiment design in §4 and the [experiment guide](EXPERIMENTS.md) gives reproduction commands.
 
 ```mermaid
 flowchart TD

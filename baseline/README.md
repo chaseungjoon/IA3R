@@ -1,16 +1,16 @@
 # DROID wrist-camera point cloud fusion
 
-> **Archived baseline (11/30).** This is the measured-joint FK fusion pipeline the IA3R project builds on (see the [root README](../README.md) and [PLAN.md](../PLAN.md)). It is a member of the root uv workspace, and `ia3r` reuses its geometry, I/O and evaluation code. Run the commands below from this `baseline/` directory. `bash scripts/bootstrap.sh` installs the shared root environment.
+This package contains the 11/30 measured-joint FK fusion baseline. The `ia3r` package reuses its geometry, I/O and evaluation code through the shared uv workspace. See the [measured results](reports/EXPERIMENT_REPORT.md) and [source notes](reports/SOURCES.md).
 
 A CPU baseline for reconstructing static tabletop surfaces from public raw DROID episodes. It recovers wrist stereo depth, computes camera poses from the seven measured Franka joints and the recorded hand-eye calibration, then evaluates incremental point clouds on held-out observations.
 
 ## Setup and run
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run from the project root. The bootstrap selects Python 3.12 and installs the locked environment into `.venv`. The core runs headlessly on CPU with OpenCV, NumPy, SciPy, h5py and Matplotlib.
+Install uv and run the commands on this page from `baseline/`. The bootstrap installs the locked Python 3.12 workspace in the repository root. Fusion runs headlessly on CPU using OpenCV StereoSGBM. The [experiment guide](../docs/EXPERIMENTS.md) also provides setup commands to run from the repository root.
 
 ```bash
 bash scripts/bootstrap.sh
-uv run pytest -q
+uv run --locked pytest -q
 bash scripts/run_experiment.sh
 ```
 
@@ -21,15 +21,15 @@ The script starts with a reviewed IRIS episode. Auto discovery also checks episo
 ```bash
 bash scripts/run_experiment.sh --output outputs/iris_final
 
-uv run droid-fusion run --config configs/default.yaml \
+uv run --locked droid-fusion run --config configs/default.yaml \
   --episode-uri gs://gresearch/robotics/droid_raw/1.0.1/IRIS/success/2023-06-05/Mon_Jun__5_14:39:50_2023 \
   --output outputs/iris_from_uri
 
-uv run droid-fusion run --config configs/default.yaml \
+uv run --locked droid-fusion run --config configs/default.yaml \
   --episode-uri gs://gresearch/robotics/droid_raw/1.0.1/CLVR/success/2023-08-06/Sun_Aug__6_19:10:50_2023 \
   --start-frame 32 --end-frame 120 --stride 4 --output outputs/clvr_final
 
-uv run droid-fusion run --config configs/default.yaml --auto --output outputs/demo
+uv run --locked droid-fusion run --config configs/default.yaml --auto --output outputs/demo
 ```
 
 After a run has populated the cache, inspect the resolved HDF5 schema, serial roles and local video mapping or rerun from the local directory.
@@ -37,14 +37,14 @@ After a run has populated the cache, inspect the resolved HDF5 schema, serial ro
 ```bash
 episode='data/episodes/IRIS/success/2023-06-05/Mon_Jun__5_14:39:50_2023'
 
-uv run droid-fusion inspect --config configs/default.yaml --episode-dir "$episode" \
+uv run --locked droid-fusion inspect --config configs/default.yaml --episode-dir "$episode" \
   --output data/iris_schema.json
 
-uv run droid-fusion run --config configs/default.yaml --episode-dir "$episode" \
+uv run --locked droid-fusion run --config configs/default.yaml --episode-dir "$episode" \
   --voxel-size 0.01 --no-reference --output outputs/iris_10mm
 
-uv run droid-fusion run --help
-uv run python -m json.tool outputs/iris_final/metrics.json
+uv run --locked droid-fusion run --help
+uv run --locked python -m json.tool outputs/iris_final/metrics.json
 ```
 
 A local episode needs one metadata JSON, `trajectory.h5`, the wrist SVO and the matching stereo MP4 or left mono MP4 in the native `recordings/` layout. The serial-specific `SN<serial>.conf` can be kept in the episode root or passed as `--calibration`. A missing factory file is retrieved from Stereolabs. For a cache-only run, keep the factory file alongside the local episode and set `--download-cap-gib 0 --no-reference`. Pass `--reference-role ext2` to use the second exterior camera. Setting `--end-frame` includes that observation index.

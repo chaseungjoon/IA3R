@@ -96,7 +96,8 @@ def comparison(path, maps, rois, example, workspace, depth_range):
         voxels = (f"{m.inner_voxel_m * 1000:.1f}/{m.outer_voxel_m * 1000:.1f} mm" if m.roi
                   else f"{m.inner_voxel_m * 1000:.1f} mm")
         ax.set_title(f"{LABELS.get(name, name)}\n{len(m):,} pts · {voxels}", fontsize=10)
-    axes[0, 0].legend(loc="upper right", fontsize=7)
+    if axes[0, 0].get_legend_handles_labels()[0]:
+        axes[0, 0].legend(loc="upper right", fontsize=7)
     view = example["view"]
     axes[0, -1].imshow(view.rgb)
     axes[0, -1].contour(example["in_roi"], levels=[.5], colors=ROI_COLORS["evaluation"], linewidths=1)

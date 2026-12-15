@@ -1,7 +1,7 @@
 # Scenario-A simulation with known geometry (PLAN.md §8.3 step 6): uniform 5 mm vs contact ROI at the same point
 # budget, decisions scored against the true geometry and grasp outcomes in physics.
 # scripts/simulate_scenario_a.py; nothing below is tuned per scene.
-menagerie: data/sim/menagerie        # google-deepmind/mujoco_menagerie (sparse: robotiq_2f85), see README
+menagerie: data/sim/menagerie        # scripts/setup_assets.sh menagerie
 comparison_config: configs/scenario_a_comparison.yaml  # input cleaning, ROI and budget rules (unchanged)
 baseline_config: configs/baseline_scenario_a.yaml       # SGBM settings, workspace sphere, row mask
 evaluation_config: configs/scenario_a_evaluation.yaml   # open envelope + passage margin (approach ROI)

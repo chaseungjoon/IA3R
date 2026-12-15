@@ -10,6 +10,7 @@ import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import h5py
 import numpy as np
@@ -168,17 +169,20 @@ def download(http, url, path, size=None, chunk=1 << 20):
     if path.is_file() and (size is None or path.stat().st_size == size):
         return 0
     path.parent.mkdir(parents=True, exist_ok=True)
-    pending = path.with_name(f".{path.name}.part")
-    with http.get(url, stream=True, timeout=120) as response:
-        response.raise_for_status()
-        with pending.open("wb") as stream:
+    stream = NamedTemporaryFile(dir=path.parent, prefix=f".{path.name}.", suffix=".part", delete=False)
+    pending = Path(stream.name)
+    try:
+        with stream, http.get(url, stream=True, timeout=120) as response:
+            response.raise_for_status()
             for block in response.iter_content(chunk):
                 stream.write(block)
-    if size is not None and pending.stat().st_size != size:
-        pending.unlink()
-        raise OSError(f"Size mismatch for {url}: expected {size} bytes")
-    pending.replace(path)
-    return path.stat().st_size
+            written = stream.tell()
+        if size is not None and written != size:
+            raise OSError(f"Size mismatch for {url}: expected {size} bytes")
+        pending.replace(path)
+        return written
+    finally:
+        pending.unlink(missing_ok=True)
 
 
 def read_jsonl(path):

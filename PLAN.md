@@ -25,7 +25,7 @@
 
 11/30에는 CLVR의 raw SVO에서 컵이 움직이기 전 23프레임을 골라 **19프레임으로 누적하고 4프레임으로 평가**했다. StereoSGBM으로 만든 metric depth를 Panda 관절각 기반 FK와 hand–eye transform으로 로봇 base 좌표계에 정합했다. 5 mm voxel로 만든 지도에서 고정 pose 대비 FK 적용 시 held-out depth MAE는 **21.64 → 6.75 mm**, overlap은 **7.8 → 66.0%**였다. 이 수치는 같은 손목 카메라 관측 간 일관성을 보여준다. 기존 외부 카메라 비교에서는 공통으로 관측된 표면이 부족해 CLVR의 Chamfer distance를 산출하지 않았다. [11/30 실험 기록](https://app.notion.com/p/4149b1a4c721800c9531fdce1993828d?pvs=204)
 
-후속 DROID 실험은 4개 실험실의 11개 에피소드에서 점 예산을 목표 대비 0.5% 이내로 맞췄다. 수동 ROI는 균일 지도보다 ROI coverage가 높았고(94.7% / 72.3%), ROI 밖 coverage가 낮았다(59.5% / 73.6%). 실행 경로와 옮긴 경로의 ROI coverage는 각각 83.2%와 71.4%였다. 공통 픽셀 MAE는 실행 경로 ROI에서 54.3 mm, 균일 지도에서 53.0 mm였다. 다음 실험은 이러한 지도 차이가 실제 접근 또는 파지 판단에 영향을 주는 에피소드를 찾는 데서 시작한다. [DROID 다중 에피소드 실험 보고서](docs/meeting/meeting.html)
+후속 DROID 실험은 4개 실험실의 11개 에피소드에서 점 예산을 목표 대비 0.5% 이내로 맞췄다. 수동 ROI는 균일 지도보다 ROI coverage가 높았고(94.7% / 72.3%), ROI 밖 coverage가 낮았다(59.5% / 73.6%). 실행 경로와 옮긴 경로의 ROI coverage는 각각 83.2%와 71.4%였다. 공통 픽셀 MAE는 실행 경로 ROI에서 54.3 mm, 균일 지도에서 53.0 mm였다. 다음 실험은 이러한 지도 차이가 실제 접근 또는 파지 판단에 영향을 주는 에피소드를 찾는 데서 시작한다. [DROID 다중 에피소드 실험 보고서](docs/meeting/1208/meeting.html)
 
 ## 3. 원본 해상도 메모리 측정
 

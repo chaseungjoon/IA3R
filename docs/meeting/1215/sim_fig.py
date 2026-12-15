@@ -1,6 +1,6 @@
 """Simulation scene for the 12/15 meeting: an outside view (gripper at the nominal pregrasp), the wrist view with the
-contact ROI, and the uniform 5 mm, contact-ROI and shifted-ROI maps (ideal or stereo depth, same budget) close up in the ROI
-frame, over the true surfaces.
+contact ROI, and close-ups of the uniform 5 mm, contact-ROI and shifted-ROI maps over the true surfaces.
+The maps use ideal or stereo depth at the same budget.
 
     uv run python docs/meeting/1215/sim_fig.py docs/meeting/1215/sim.png --scene 4   # → sim_scene.png, sim_cloud.png
     uv run python docs/meeting/1215/sim_fig.py docs/meeting/1215/sim_stereo.png --scene 4 --depth stereo
@@ -120,8 +120,12 @@ def draw(index, output, depth="ideal"):
     margin = 0.012
     truth = (kept["truth"].astype(float) - grasp[:3, 3]) @ grasp[:3, :3] - centre
     tnear = np.all(np.abs(truth) <= half + margin, axis=1) & kept["target"]
-    for ax, (title, name) in zip(axes[2:], [(tr("균일 5 mm", "uniform 5 mm"), "uniform"), (tr("접촉 ROI", "contact ROI"), "contact"),
-                                            (tr("옮긴 ROI (대조군)", "shifted ROI (control)"), "shifted_contact")], strict=True):
+    map_panels = [
+        (tr("균일 5 mm", "uniform 5 mm"), "uniform"),
+        (tr("접촉 ROI", "contact ROI"), "contact"),
+        (tr("옮긴 ROI (대조군)", "shifted ROI (control)"), "shifted_contact"),
+    ]
+    for ax, (title, name) in zip(axes[2:], map_panels, strict=True):
         m = kept["maps"][name]
         local = (m.xyz.astype(float) - grasp[:3, 3]) @ grasp[:3, :3] - centre
         near = np.all(np.abs(local) <= half + margin, axis=1)
@@ -133,8 +137,8 @@ def draw(index, output, depth="ideal"):
         ax.set_xlim(-hy - margin * 1000, hy + margin * 1000)
         ax.set_ylim(hz + margin * 1000, -hz - margin * 1000)
         ax.set_aspect("equal")
-        ax.set_title(title + tr("\n상자 안 {:,}점 (전체 {:,}점)", "\n{:,} pts in box ({:,} total)").format(int(inside.sum()), len(m)),
-                     fontsize=9)
+        counts = tr("\n상자 안 {:,}점 (전체 {:,}점)", "\n{:,} pts in box ({:,} total)")
+        ax.set_title(title + counts.format(int(inside.sum()), len(m)), fontsize=9)
     for ax in axes:
         ax.set_xticks([])
         ax.set_yticks([])

@@ -5,8 +5,8 @@ ia3r.baseline_study writes per-frame base-frame clouds, the uniform 5 mm map, th
 sweep and held-out reprojection / shape metrics. Cohort tables: episodes.csv, maps.csv, per_frame.csv,
 study.json and summary.md.
 
-    uv run python scripts/download_scenario_a.py
-    OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run python scripts/run_scenario_a_baseline.py --jobs 6
+    bash scripts/setup_data.sh scenario-a --skip-lerobot
+    OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run --locked python scripts/run_scenario_a_baseline.py --jobs 6
 
 --windows replaces the approach window of the listed episodes with explicit observation ranges, e.g. the
 target windows written by scripts/annotate_scenario_a_episodes.py, and runs only those episodes.
@@ -162,8 +162,9 @@ def main():
                if not e["raw_path"]]
     if args.episodes:
         resolved = [e for e in resolved if e["episode_index"] in args.episodes]
-    windows = yaml.safe_load(args.windows.read_text()) if args.windows else {}
-    if windows:
+    windows = {}
+    if args.windows is not None:
+        windows = yaml.safe_load(args.windows.read_text()) or {}
         resolved = [e for e in resolved if episode_name(e) in windows]
     if args.limit:
         resolved = resolved[:args.limit]
@@ -187,7 +188,7 @@ def main():
     save_csv(output / "per_frame.csv", frame_rows)
     save_json(output / "study.json", dict(config=settings, episodes=rows, not_in_raw=skipped))
     summary = summary_markdown(settings, rows, skipped)
-    if windows:
+    if args.windows is not None:
         summary += f"\nInput windows are the explicit observation ranges in `{args.windows}`.\n"
     (output / "summary.md").write_text(summary)
     print((output / "summary.md").read_text())

@@ -13,6 +13,7 @@ import argparse
 import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import quote
 
 import requests
 import yaml
@@ -48,6 +49,10 @@ def main():
     parser.add_argument("--skip-raw", action="store_true")
     parser.add_argument("--skip-lerobot", action="store_true")
     args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("--jobs must be at least 1")
+    if args.skip_raw and args.skip_lerobot:
+        parser.error("choose at least one of raw DROID or LeRobot")
     http = session(args.jobs)
     bucket = di.Bucket(http)
     episodes = yaml.safe_load(args.episodes.read_text())["episodes"]
@@ -60,7 +65,8 @@ def main():
         for prefix, objects in zip(prefixes, listings, strict=True):
             if not any(name.endswith("trajectory.h5") for name, _ in objects):
                 raise ValueError(f"gs://{di.BUCKET}/{prefix} has no trajectory.h5")
-            jobs += [(di.GCS_DOWNLOAD + name, raw_dir / name[len(di.RAW_ROOT):], size, "raw") for name, size in objects]
+            jobs += [(di.GCS_DOWNLOAD + quote(name, safe="/"), raw_dir / name[len(di.RAW_ROOT):], size, "raw")
+                     for name, size in objects]
     if not args.skip_lerobot:
         lerobot = args.data / "lerobot"
         for name in ("meta/info.json", "meta/tasks.jsonl", "meta/episodes.jsonl", "meta/episodes_stats.jsonl"):
@@ -71,19 +77,18 @@ def main():
 
     planned = sum(size or 0 for *_, size, _ in jobs)
     print(f"{len(jobs)} files, {planned / GIB:.2f} GiB of listed raw objects", flush=True)
-    done = [0]
-
     def fetch(job):
         url, path, size, group = job
         transferred = di.download(http, url, path, size)
-        done[0] += 1
-        if done[0] % 100 == 0:
-            print(f"  {done[0]}/{len(jobs)}", flush=True)
         return dict(path=str(path.relative_to(args.data)), url=url, group=group, size_bytes=path.stat().st_size,
                     transferred_bytes=transferred)
 
+    files = []
     with ThreadPoolExecutor(args.jobs) as pool:
-        files = list(pool.map(fetch, jobs))
+        for count, row in enumerate(pool.map(fetch, jobs), 1):
+            files.append(row)
+            if count % 100 == 0:
+                print(f"  {count}/{len(jobs)}", flush=True)
 
     calibrations = []
     if not args.skip_raw:
@@ -109,6 +114,7 @@ def main():
         value["gib"] = round(value["bytes"] / GIB, 3)
     manifest = dict(episodes_config=str(args.episodes), raw_episodes=sum(1 for e in episodes if e["raw_path"]),
                     lerobot_episodes=len(episodes), totals=totals, calibrations=calibrations, files=files)
+    args.data.mkdir(parents=True, exist_ok=True)
     (args.data / "scenario_a_download.json").write_text(json.dumps(manifest, indent=2))
     print(json.dumps(totals, indent=2))
 

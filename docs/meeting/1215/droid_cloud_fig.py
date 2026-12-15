@@ -119,8 +119,8 @@ def draw(episode_id, output, frame=0.5, pad=40, dot=0.5):
         ax.set_aspect("equal")
         ax.set_xticks([])
         ax.set_yticks([])
-        ax.set_title(title + tr("\n상자 안 {:,}점 (전체 {:,}점)", "\n{:,} pts in box ({:,} total)").format(int(inside.sum()), len(m)),
-                     fontsize=9)
+        counts = tr("\n상자 안 {:,}점 (전체 {:,}점)", "\n{:,} pts in box ({:,} total)")
+        ax.set_title(title + counts.format(int(inside.sum()), len(m)), fontsize=9)
     fig.savefig(output, dpi=200)
 
 
