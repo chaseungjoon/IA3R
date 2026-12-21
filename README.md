@@ -9,6 +9,7 @@ a region of interest, using DROID wrist-camera recordings and MuJoCo grasping sc
 | Resource | What it covers |
 | --- | --- |
 | [Research plan](PLAN.md) | Study design, related work and next steps (Korean) |
+| [Harder scenarios](PLAN.md#10-더-어려운-시나리오--1222-회의-피드백) | 12/22 feedback: YCB clutter, shelf, bin and thin-object scenes, pick and place, dynamic targets, GraspGenX candidates (PLAN.md §10) |
 | [December 15 meeting report](docs/meeting/1215/IA3R_1215_v2.pdf) | Scenario A in DROID and simulation. [HTML version](docs/meeting/1215/meeting_v2.html) |
 | [December 8 meeting report](docs/meeting/1208/IA3R_meeting_1208.pdf) | The CLVR and multi-episode wrist mapping experiments |
 | [Experiment guide](docs/EXPERIMENTS.md) | Data setup, reproduction commands, methods and outputs |
@@ -46,6 +47,11 @@ pass its path to `ia3r compare --frames-run`.
 | Scenario A on DROID | `bash scripts/setup_data.sh scenario-a --skip-lerobot` | `data/droid/` (about 9 GiB raw, about 10 GiB with LeRobot) |
 | MuJoCo simulation | `bash scripts/setup_assets.sh menagerie` | `data/sim/menagerie/` |
 | Baseline source references | `bash scripts/setup_assets.sh baseline-references` | `baseline/external/` |
+| YCB objects for the harder scenarios | `bash scripts/setup_assets.sh ycb` | `data/sim/ycb/` (0.85 GiB), `data/sim/ycb_mj/` |
+| GraspGenX (CPU) with checkpoints | `bash scripts/setup_assets.sh graspgenx` | `external/GraspGenX/` (own venv, ~3 GiB incl. checkpoints) |
+
+The harder-scenario smoke test runs on the CPU only (OSMesa rendering, CPU PyTorch for GraspGenX):
+`MUJOCO_GL=osmesa uv run --group sim python scripts/scenario_smoke.py --family all --scenes 2`.
 
 Git ignores downloaded inputs, caches and generated runs. The [experiment guide](docs/EXPERIMENTS.md)
 covers the optional simulation dependencies and how to regenerate results from the tracked configs.

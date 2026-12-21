@@ -156,8 +156,8 @@ def _add_box(spec, body, box, material, texture_m, local=None):
     return geom
 
 
-def build_spec(tools, cfg, menagerie, gripper=True):
-    """MjSpec of the scene. The target tool is a free body; neighbours, crock and table are static."""
+def new_spec(cfg):
+    """Empty MjSpec with the shared physics options, offscreen size, random-dot materials and light."""
     spec = mujoco.MjSpec()
     spec.option.timestep = cfg["physics"]["timestep_s"]
     spec.option.cone = mujoco.mjtCone.mjCONE_ELLIPTIC
@@ -174,6 +174,12 @@ def build_spec(tools, cfg, menagerie, gripper=True):
     light = spec.worldbody.add_light(pos=cfg["light"]["pos_m"], dir=cfg["light"]["dir"], castshadow=True)
     light.diffuse = [0.7, 0.7, 0.7]
     light.ambient = [0.35, 0.35, 0.35]
+    return spec
+
+
+def build_spec(tools, cfg, menagerie, gripper=True):
+    """MjSpec of the scene. The target tool is a free body; neighbours, crock and table are static."""
+    spec = new_spec(cfg)
     world = spec.worldbody
     texture_m = cfg["texture_m"]
     _add_box(spec, world, table_box(cfg["table"]), "table", texture_m)
@@ -192,9 +198,15 @@ def build_spec(tools, cfg, menagerie, gripper=True):
         else:
             for box in tool.boxes():
                 _add_box(spec, world, box, "neighbour", texture_m)
-    if not gripper:
-        return spec
+    if gripper:
+        add_gripper(spec, cfg, menagerie)
+    return spec
 
+
+def add_gripper(spec, cfg, menagerie):
+    """Free flange (welded to a mocap body) carrying the DROID wrist stereo pair at T_E_C and the Menagerie
+    Robotiq 2F-85 (base at flange z = mount_z_m + 0.0108 m, closing along flange y)."""
+    world = spec.worldbody
     world.add_body(name="mocap", mocap=True, pos=cfg["physics"]["park_m"])
     ee = world.add_body(name="ee", pos=cfg["physics"]["park_m"], gravcomp=1)
     ee.add_freejoint(name="ee")
@@ -216,7 +228,6 @@ def build_spec(tools, cfg, menagerie, gripper=True):
     weld = spec.add_equality(name="flange", type=mujoco.mjtEq.mjEQ_WELD, name1="mocap", name2="ee",
                              objtype=mujoco.mjtObj.mjOBJ_BODY)
     weld.solref = cfg["physics"]["weld_solref"]
-    return spec
 
 
 def intrinsics(camera):

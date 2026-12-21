@@ -9,6 +9,9 @@ Usage: bash scripts/setup_assets.sh <asset>
   menagerie            Fetch the pinned Robotiq 2F-85 into data/sim/menagerie.
   baseline-references  Fetch optional pinned source checkouts into baseline/external.
                        Git LFS files are left as pointers.
+  ycb                  Download the YCB meshes into data/sim/ycb (~0.85 GiB) and convert them to
+                       MuJoCo assets in data/sim/ycb_mj (CoACD, CPU, ~15 min with 6 workers).
+  graspgenx            GraspGenX (pinned) with CPU PyTorch and its checkpoints in external/GraspGenX.
 
 Requires Git and GNU mv. Existing checkouts are kept at their current revisions.
 EOF
@@ -55,7 +58,7 @@ checkout() (
 
 case "${1:-}" in
     -h|--help) usage; exit 0 ;;
-    menagerie|baseline-references) ;;
+    menagerie|baseline-references|ycb|graspgenx) ;;
     *) usage >&2; exit 2 ;;
 esac
 if [[ $# != 1 ]]; then
@@ -81,5 +84,12 @@ case "$1" in
             6823c13ddcd96484de04604da7d52c9e12f5c86c baseline/external/depthworld
         checkout https://github.com/mikel-zhobro/droid_ez_pz.git \
             abf3553a2a0d842283e780dddeec377bd51ad9d0 baseline/external/droid-ez-pz
+        ;;
+    ycb)
+        uv run --locked --group sim python scripts/download_ycb.py
+        uv run --locked --group sim python scripts/prepare_ycb_assets.py --jobs 6
+        ;;
+    graspgenx)
+        bash scripts/setup_graspgenx.sh
         ;;
 esac
