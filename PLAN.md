@@ -622,7 +622,7 @@ C와 D는 **실제로 실행된 미래 궤적**으로 만든 `오프라인 oracl
 - 실패는 큰 상자와 캔에 몰려 있다(wood block, pudding box, cracker box, 캔). 85 mm 그리퍼의 한계이기도 하고, GraspGenX 후보 품질 문제이기도 하다.
 - 처음 실행에서는 `YcbScene.execute`가 lift를 항상 첫 target 기준으로 쟀다. 그래서 9/149가 나왔다. `set_target`을 추가하고 다시 돌렸다. 단일 target인 본 실험·dynamic·pick and place에는 영향이 없다.
 
-회의 자료는 [docs/meeting/1222](docs/meeting/1222/)에 있다(`meeting.html` → `IA3R_1222.pdf`, 그림 스크립트, `numbers.md`).
+이 절의 그림과 숫자를 쓴 첫 회의 자료는 §10.8 결과로 대체했다. 그 버전은 git 기록(커밋 f3cc01b)에 남아 있다.
 
 ### 10.8 uniform vs ROI-adaptive · ROI 방식 6종 (12/22 저녁)
 

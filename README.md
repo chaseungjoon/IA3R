@@ -12,6 +12,7 @@ a region of interest, using DROID wrist-camera recordings and MuJoCo grasping sc
 | [Harder scenarios](PLAN.md#10-더-어려운-시나리오--1222-회의-피드백) | 12/22 feedback: YCB clutter, shelf, bin and thin-object scenes, pick and place, dynamic targets, GraspGenX candidates, uniform vs ROI-adaptive point clouds with six ROI placements on 400 scenes (PLAN.md §10; meeting slides [docs/meeting/1222](docs/meeting/1222/IA3R_1222.pdf)) |
 | [December 15 meeting report](docs/meeting/1215/IA3R_1215_v2.pdf) | Scenario A in DROID and simulation. [HTML version](docs/meeting/1215/meeting_v2.html) |
 | [December 8 meeting report](docs/meeting/1208/IA3R_meeting_1208.pdf) | The CLVR and multi-episode wrist mapping experiments |
+| [Research talk](docs/presentation/201218-연구참여발표-차승준.pdf) | Slides and [talk script](docs/presentation/script.md) for the offline prototype |
 | [Experiment guide](docs/EXPERIMENTS.md) | Data setup, reproduction commands, methods and outputs |
 | [Architecture](docs/ARCHITECTURE.md) and [DROID fusion baseline](baseline/README.md) | Stereo depth, forward kinematics and the map evaluation pipeline |
 
@@ -55,9 +56,11 @@ voxel-budget checks on the GPU; SGBM stays on the CPU:
 `uv run --group sim --group gpu python scripts/harder_study.py --start 100 --scenes 100 --jobs 4` (≈10 s per scene on an
 RTX 5070 with 4 workers; `--dynamic`, `--pick-place` for the modifiers). The rule-R2 threshold is calibrated on separate
 scenes with `scripts/calibrate_unseen.py`. Follow-ups: `scripts/candidate_budget.py` (GraspGenX samples vs feasible
-candidates), `harder_study.py --deep` (insertion depth the map allows), `--num-grasps 4000 --keep -1` (every
+candidates), `harder_study.py --deep` (insertion depth the map allows), `--roi-variants` (six ROI placements plus a
+shifted control and a 2 mm reference), `--num-grasps 4000 --keep -1` (every
 candidate in the approach cone) and `scripts/clear_table.py` (clear a clutter scene object by object). The 12/22 meeting
-figures and numbers are rebuilt by the scripts in docs/meeting/1222. For a CPU-only machine set `render: {gl: osmesa}`
+figures and numbers are rebuilt by the scripts in docs/meeting/1222 (`roi_numbers.py`, `roi_variants_fig.py`,
+`film_fig.py`, `scenes_fig.py`). For a CPU-only machine set `render: {gl: osmesa}`
 in configs/harder_scenarios.yaml and use `scripts/scenario_smoke.py` (GraspGenX with `--device cpu`).
 
 Git ignores downloaded inputs, caches and generated runs. The [experiment guide](docs/EXPERIMENTS.md)

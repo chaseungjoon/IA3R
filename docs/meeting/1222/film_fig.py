@@ -1,11 +1,9 @@
 """Execution pictures for the 12/22 meeting, re-simulated from the study seeds (replay.py). Every execution is
 checked against the outcome the study recorded.
 
-    pipeline.png     clutter_100: wrist view, the 100 GraspGenX candidates checked on the uniform map (R2), the
-                     chosen one closing and lifting
-    film_clutter.png clutter_100: most confident candidate (no check) vs uniform-map R2 choice
-    film_shelf.png   shelf_120: most confident = uniform R1 choice (through the top board) vs R2 choice
-    film_thin.png    thin_136 (deep run): uniform-map vs contact-ROI choice, close-up on the fingertips
+    pipeline.png   clutter_100: wrist view, the 100 GraspGenX candidates checked on the uniform map (R2), the
+                   chosen one closing and lifting
+    film_thin.png  thin_136 (deep run): uniform vs ROI-adaptive (contact) choice, close-up on the fingertips
 
     MUJOCO_GL=egl uv run --group sim --group gpu python docs/meeting/1222/film_fig.py
 """
@@ -57,20 +55,11 @@ def strip(rows, path, width=12.5):
     plt.close(fig)
 
 
-def frames_of(shots, hit_caption):
-    first = ("approach: " + hit_caption, shots["hit"]) if "hit" in shots else ("approach: clear", shots["entry"])
-    return [first, ("closed", shots["closed"]), ("after lift", shots["lifted"])]
-
-
-def outcome(out, hits):
-    return "lifted" if out["lifted"] else ("hit " + hits if hits else "not lifted")
-
-
-def pipeline_and_clutter():
+def pipeline():
     R = Replay("main", "clutter", 100)
     rules = R.cfg["study"]["rules"]
     ok = verdict_r2(R.npz, rules)
-    top, r2 = R.row("top", "none"), R.row("uniform", "R2")
+    r2 = R.row("uniform", "R2")
     cam = R.camera(0.62, 200, -42)
     # wrist view: last observation frame with the target outlined
     rgb, _, _ = R.scene.render(R.poses[-1], stereo=False)
@@ -96,29 +85,6 @@ def pipeline_and_clutter():
         ax.axis("off")
     fig.savefig(HERE / "pipeline.png", dpi=170)
     plt.close(fig)
-
-    rows = []
-    for label, row in ((f"no check\n(most confident, #{top['choice'] + 1})", top),
-                       (f"uniform map · R2\n(#{r2['choice'] + 1})", r2)):
-        shots, out = R.film(R.pose(row["choice"]), cam)
-        hits = check(R, row, out)
-        rows.append((label + "\n→ " + outcome(out, hits), frames_of(shots, "hits " + hits)))
-    strip(rows, HERE / "film_clutter.png", width=11)
-    R.scene.close()
-
-
-def shelf():
-    R = Replay("main", "shelf", 120)
-    top, r1, r2 = R.row("top", "none"), R.row("uniform", "R1"), R.row("uniform", "R2")
-    assert top["choice"] == r1["choice"]
-    cam = R.camera(1.0, 45, -10, lookat=R.centre + [-0.1, 0, 0.08])
-    rows = []
-    for label, row in ((f"no check = uniform R1\n(same candidate, #{r1['choice'] + 1})", r1),
-                       (f"uniform map · R2\n(#{r2['choice'] + 1})", r2)):
-        shots, out = R.film(R.pose(row["choice"]), cam)
-        hits = check(R, row, out)
-        rows.append((label + "\n→ " + outcome(out, hits), frames_of(shots, "hits " + hits)))
-    strip(rows, HERE / "film_shelf.png", width=11)
     R.scene.close()
 
 
@@ -146,6 +112,5 @@ def thin():
 
 
 if __name__ == "__main__":
-    pipeline_and_clutter()
-    shelf()
+    pipeline()
     thin()

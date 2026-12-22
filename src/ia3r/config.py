@@ -8,7 +8,6 @@ import yaml
 from droid_fusion.geometry import workspace_bounds
 
 METHODS = ("uniform", "manual", "path", "shifted_path")
-ADAPTIVE = ("manual", "path", "shifted_path")
 MEMORY_CONDITIONS = ("single_raw", "fusion_raw", "fusion_uniform", "fusion_manual_roi")
 
 

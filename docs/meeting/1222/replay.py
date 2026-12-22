@@ -49,7 +49,6 @@ class Replay:
         self.poses = Y.observation_poses(rng, self.centre, rotation, cfg["observe"])
         self.scene.set_ee(self.poses[-1])
         if dynamic:  # the push is the only later draw from rng (harder_study.py, mid-observation)
-            self.before = self.scene.snapshot()
             Y.push(rng, self.scene, cfg["dynamic"])
         self.state = self.scene.snapshot()
         self.support = set(self.fam["support_parts"])
@@ -142,7 +141,3 @@ def verdict_r2(npz, rules, map_name="uniform"):
     return ((npz[f"{map_name}_other"] >= rules["margin_m"]) & (npz[f"{map_name}_support"] >= -rules["support_allow_m"])
             & (unseen <= rules["unseen_max"]))
 
-
-def crop(img, frac=(0.0, 1.0, 0.0, 1.0)):
-    h, w = img.shape[:2]
-    return img[int(frac[0] * h):int(frac[1] * h), int(frac[2] * w):int(frac[3] * w)]
