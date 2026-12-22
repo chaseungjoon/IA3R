@@ -40,8 +40,16 @@ COLORS = dict(passage=(40, 120, 255), contact=(255, 40, 40))
 
 def regions_for(ee_poses, start, target, labels, config):
     g = config["gripper"]
-    return gripper_region(ee_poses, start, target, labels["tcp_offset_m"], labels["pad_box_m"],
-                          g["open_envelope_lo_m"], g["open_envelope_hi_m"], config["passage_margin_m"])
+    return gripper_region(
+        ee_poses,
+        start,
+        target,
+        labels["tcp_offset_m"],
+        labels["pad_box_m"],
+        g["open_envelope_lo_m"],
+        g["open_envelope_hi_m"],
+        config["passage_margin_m"],
+    )
 
 
 def measure(episode, labels, config, workspace, rows, previews):
@@ -60,8 +68,9 @@ def measure(episode, labels, config, workspace, rows, previews):
         observed, samples = observed_mask(view, workspace, rows)
         inside = {part: regions[part].contains(samples.xyz) for part in PARTS}
         counts = dict(observed=int(observed.sum()), **{part: int(inside[part].sum()) for part in PARTS})
-        per_frame.append(dict(id=episode["id"], observation=observation,
-                              **{f"{k}_pixels": v for k, v in counts.items()}))
+        per_frame.append(
+            dict(id=episode["id"], observation=observation, **{f"{k}_pixels": v for k, v in counts.items()})
+        )
         for key, value in counts.items():
             totals[key] += value
         last = (view, samples, inside)
@@ -69,10 +78,14 @@ def measure(episode, labels, config, workspace, rows, previews):
     result.update(held_out_frames=frames, observed_pixels=totals["observed"])
     for part in PARTS:
         counted = [f[f"{part}_pixels"] for f in per_frame]
-        result.update({f"{part}_pixels": totals[part],
-                       f"{part}_pixel_fraction": round(totals[part] / totals["observed"], 4),
-                       f"{part}_frames_ok": sum(c >= ev["min_pixels"] for c in counted),
-                       f"{part}_pixels_per_frame_median": float(np.median(counted))})
+        result.update(
+            {
+                f"{part}_pixels": totals[part],
+                f"{part}_pixel_fraction": round(totals[part] / totals["observed"], 4),
+                f"{part}_frames_ok": sum(c >= ev["min_pixels"] for c in counted),
+                f"{part}_pixels_per_frame_median": float(np.median(counted)),
+            }
+        )
     view, samples, inside = last
     image = view.rgb.copy()
     for part in ("passage", "contact"):
@@ -87,32 +100,42 @@ def summary_markdown(config, labels, rows):
     size = (np.array(g["open_envelope_hi_m"]) - np.array(g["open_envelope_lo_m"])) * 1000
     med = lambda key: np.median([r[key] for r in rows])  # noqa: E731
     lines = [
-        "# Scenario A · fixed evaluation regions (PLAN.md §8.3 step 2)", "",
+        "# Scenario A · fixed evaluation regions (PLAN.md §8.3 step 2)",
+        "",
         f"{len(rows)} episodes. contact = box between the open pads at the target close "
         f"({' × '.join(f'{v * 1000:g}' for v in labels['pad_box_m'])} mm, centre {labels['tcp_offset_m']} m below "
         f"panda_link8). passage = open Robotiq 2F-85 envelope ({' × '.join(f'{v:.1f}' for v in size)} mm) grown by "
         f"{config['passage_margin_m'] * 1000:g} mm, at every observation from the input-window start to the target "
         f"close. region = contact ∪ passage. Held-out pixels: stride {ev['pixel_stride']}, baseline row mask and "
-        f"workspace; a frame counts when it has ≥ {ev['min_pixels']} pixels in the part.", "",
-        "| | contact | passage | region |", "| --- | --- | --- | --- |",
-        "| 5 mm / 2 mm map points (median) | " + " | ".join(
-            f"{med(f'{p}_map_5mm_points'):.0f} / {med(f'{p}_map_2mm_points'):.0f}" for p in PARTS) + " |",
-        "| held-out pixels per frame (median) | " + " | ".join(
-            f"{med(f'{p}_pixels_per_frame_median'):.0f}" for p in PARTS) + " |",
-        "| share of observed held-out pixels (median) | " + " | ".join(
-            f"{med(f'{p}_pixel_fraction'):.3f}" for p in PARTS) + " |",
-        "| episodes with no counted frame | " + " | ".join(
-            str(sum(r[f"{p}_frames_ok"] == 0 for r in rows)) for p in PARTS) + " |", "",
+        f"workspace; a frame counts when it has ≥ {ev['min_pixels']} pixels in the part.",
+        "",
+        "| | contact | passage | region |",
+        "| --- | --- | --- | --- |",
+        "| 5 mm / 2 mm map points (median) | "
+        + " | ".join(f"{med(f'{p}_map_5mm_points'):.0f} / {med(f'{p}_map_2mm_points'):.0f}" for p in PARTS)
+        + " |",
+        "| held-out pixels per frame (median) | "
+        + " | ".join(f"{med(f'{p}_pixels_per_frame_median'):.0f}" for p in PARTS)
+        + " |",
+        "| share of observed held-out pixels (median) | "
+        + " | ".join(f"{med(f'{p}_pixel_fraction'):.3f}" for p in PARTS)
+        + " |",
+        "| episodes with no counted frame | "
+        + " | ".join(str(sum(r[f"{p}_frames_ok"] == 0 for r in rows)) for p in PARTS)
+        + " |",
+        "",
         "| episode | run | sweep | poses | contact 5/2 mm | passage 5/2 mm | contact px/frame · frames ok | "
         "region px/frame · frames ok | region share |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
     for r in rows:
         lines.append(
             f"| {r['id']} | {Path(r['maps']).name} | {r['sweep_start']}–{r['target_close']} | {r['poses']} | "
             f"{r['contact_map_5mm_points']}/{r['contact_map_2mm_points']} | {r['passage_map_5mm_points']}/"
             f"{r['passage_map_2mm_points']} | {r['contact_pixels_per_frame_median']:.0f} · {r['contact_frames_ok']}/"
             f"{r['held_out_frames']} | {r['region_pixels_per_frame_median']:.0f} · {r['region_frames_ok']}/"
-            f"{r['held_out_frames']} | {r['region_pixel_fraction']:.3f} |")
+            f"{r['held_out_frames']} | {r['region_pixel_fraction']:.3f} |"
+        )
     return "\n".join(lines) + "\n"
 
 
@@ -138,9 +161,17 @@ def main():
                 raise ValueError(f"{r['id']} has a target window but no completed run in {config[source]}")
             window = json.loads(r["a_window"]) if r.get("a_window") else [int(r["window_start"]), int(r["window_end"])]
             target = int(r["target_close"])
-            episodes.append(dict(id=r["id"], frames_run=runs[source][r["id"]]["frames_run"], maps=config[source],
-                                 window=window, sweep_start=window[0], target_close=target,
-                                 poses=target - window[0] + 1))
+            episodes.append(
+                dict(
+                    id=r["id"],
+                    frames_run=runs[source][r["id"]]["frames_run"],
+                    maps=config[source],
+                    window=window,
+                    sweep_start=window[0],
+                    target_close=target,
+                    poses=target - window[0] + 1,
+                )
+            )
     output = Path(config["output"])
     previews = output / "previews"
     previews.mkdir(parents=True, exist_ok=True)
@@ -148,14 +179,27 @@ def main():
         futures = [pool.submit(measure, e, labels, config, workspace, rows, previews) for e in episodes]
         results = [f.result() for f in futures]
     table = [r for r, _ in results]
-    save_csv(output / "episodes.csv", [{k: json.dumps(v) if isinstance(v, list) else v for k, v in r.items()}
-                                       for r in table])
+    save_csv(
+        output / "episodes.csv", [{k: json.dumps(v) if isinstance(v, list) else v for k, v in r.items()} for r in table]
+    )
     save_csv(output / "per_frame.csv", [f for _, frames in results for f in frames])
-    save_json(output / "regions.json", dict(
-        config=config, labels=dict(tcp_offset_m=labels["tcp_offset_m"], pad_box_m=labels["pad_box_m"]),
-        episodes={e["id"]: dict(frames_run=e["frames_run"], maps=e["maps"], window=e["window"],
-                                sweep=[e["sweep_start"], e["target_close"]], contact_pose=e["target_close"])
-                  for e in episodes}))
+    save_json(
+        output / "regions.json",
+        dict(
+            config=config,
+            labels=dict(tcp_offset_m=labels["tcp_offset_m"], pad_box_m=labels["pad_box_m"]),
+            episodes={
+                e["id"]: dict(
+                    frames_run=e["frames_run"],
+                    maps=e["maps"],
+                    window=e["window"],
+                    sweep=[e["sweep_start"], e["target_close"]],
+                    contact_pose=e["target_close"],
+                )
+                for e in episodes
+            },
+        ),
+    )
     (output / "summary.md").write_text(summary_markdown(config, labels, table))
     print(f"{len(table)} episodes → {output}")
 

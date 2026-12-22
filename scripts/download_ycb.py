@@ -68,8 +68,9 @@ def fetch(http, name, data):
             (data / name).mkdir(parents=True, exist_ok=True)
             shutil.rmtree(data / name / kind, ignore_errors=True)
             shutil.move(src, data / name / kind)
-            return dict(object=name, kind=kind, url=url(name, kind), bytes=archive.stat().st_size,
-                        sha256=digest.hexdigest())
+            return dict(
+                object=name, kind=kind, url=url(name, kind), bytes=archive.stat().st_size, sha256=digest.hexdigest()
+            )
     return dict(object=name, kind=None, error="no public mesh (google_16k/berkeley_processed missing or empty)")
 
 

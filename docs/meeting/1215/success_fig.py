@@ -1,6 +1,6 @@
 """Clean grasp success on the 400 held-out scenes (pad-height rule) for the 12/15 meeting.
 
-    uv run python docs/meeting/1215/success_fig.py outputs/scenario_a/sim_step7_eval docs/meeting/1215/success.png
+uv run python docs/meeting/1215/success_fig.py outputs/scenario_a/sim_step7_eval docs/meeting/1215/success.png
 """
 
 import argparse
@@ -19,10 +19,15 @@ EN = False
 def tr(ko, en):
     return en if EN else ko
 
+
 ARMS = [("ideal+zone", "ideal 깊이", "ideal depth"), ("stereo+zone", "stereo 깊이", "stereo depth")]
-PLANNERS = [("uniform", "균일 5 mm", "uniform 5 mm", "#7f8a99"), ("contact", "접촉 ROI", "contact ROI", "#1f5fbf"),
-            ("shifted_contact", "옮긴 ROI", "shifted ROI", "#9fb7d9"),
-            ("truth", "정답 표면", "GT surface", "#2e8b57"), ("nominal", "계획 없음", "no planning", "#c25b00")]
+PLANNERS = [
+    ("uniform", "균일 5 mm", "uniform 5 mm", "#7f8a99"),
+    ("contact", "접촉 ROI", "contact ROI", "#1f5fbf"),
+    ("shifted_contact", "옮긴 ROI", "shifted ROI", "#9fb7d9"),
+    ("truth", "정답 표면", "GT surface", "#2e8b57"),
+    ("nominal", "계획 없음", "no planning", "#c25b00"),
+]
 
 
 def draw(directory, output):
@@ -35,8 +40,10 @@ def draw(directory, output):
     fig, ax = plt.subplots(figsize=(7.6, 3.4), layout="constrained")
     width = 0.16
     for j, (name, label, color) in enumerate(planners):
-        counts = [sum(r["clean_success"] == "True" for r in rows if r["condition"] == arm and r["map"] == name)
-                  for arm, _ in arms]
+        counts = [
+            sum(r["clean_success"] == "True" for r in rows if r["condition"] == arm and r["map"] == name)
+            for arm, _ in arms
+        ]
         x = np.arange(len(arms)) + (j - 2) * width
         bars = ax.bar(x, np.array(counts) / n, width, color=color, label=label)
         for bar, c in zip(bars, counts, strict=True):

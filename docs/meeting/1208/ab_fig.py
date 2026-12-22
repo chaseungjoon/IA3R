@@ -44,9 +44,9 @@ def draw(compare, output):
         vs, us = np.nonzero(roi)
         pad = 16
         region = (slice(max(vs.min() - pad, 0), vs.max() + pad), slice(max(us.min() - pad, 0), us.max() + pad))
-        lo, hi = np.quantile(view.depth[roi], [0.02, 0.98]) + [-.04, .08]
+        lo, hi = np.quantile(view.depth[roi], [0.02, 0.98]) + [-0.04, 0.08]
         tinted = view.rgb.astype(float) / 255
-        tinted[roi] = .45 * tinted[roi] + .55 * np.array([1, .75, 0])
+        tinted[roi] = 0.45 * tinted[roi] + 0.55 * np.array([1, 0.75, 0])
         axes[row, 0].imshow(tinted[region])
         axes[row, 0].set_ylabel(f"CLVR {observation}번", fontsize=9)
         panels = [np.where(observed, view.depth, np.nan)]
@@ -54,8 +54,8 @@ def draw(compare, output):
         for col, depth in enumerate(panels, 1):
             depth = np.where(np.isfinite(depth) & (depth > 0), depth, np.nan)
             image = axes[row, col].imshow(depth[region], cmap=cmap, vmin=lo, vmax=hi)
-            axes[row, col].contour(roi[region], [.5], colors="#18232c", linewidths=.4)
-        colorbar = fig.colorbar(image, ax=list(axes[row, 1:]), fraction=.025, pad=.018, label="m")
+            axes[row, col].contour(roi[region], [0.5], colors="#18232c", linewidths=0.4)
+        colorbar = fig.colorbar(image, ax=list(axes[row, 1:]), fraction=0.025, pad=0.018, label="m")
         colorbar.ax.tick_params(labelsize=8)
     titles = ("RGB · 노랑은 평가 ROI", "관측 depth", "A 균일 재투영", "B 수동 ROI 재투영")
     for ax, title in zip(axes[0], titles, strict=True):

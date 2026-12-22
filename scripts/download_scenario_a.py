@@ -22,7 +22,7 @@ from requests.adapters import HTTPAdapter
 from ia3r import droid_index as di
 
 ROOT = Path(__file__).resolve().parents[1]
-GIB = 1024 ** 3
+GIB = 1024**3
 
 
 def session(jobs):
@@ -65,23 +65,33 @@ def main():
         for prefix, objects in zip(prefixes, listings, strict=True):
             if not any(name.endswith("trajectory.h5") for name, _ in objects):
                 raise ValueError(f"gs://{di.BUCKET}/{prefix} has no trajectory.h5")
-            jobs += [(di.GCS_DOWNLOAD + quote(name, safe="/"), raw_dir / name[len(di.RAW_ROOT):], size, "raw")
-                     for name, size in objects]
+            jobs += [
+                (di.GCS_DOWNLOAD + quote(name, safe="/"), raw_dir / name[len(di.RAW_ROOT) :], size, "raw")
+                for name, size in objects
+            ]
     if not args.skip_lerobot:
         lerobot = args.data / "lerobot"
         for name in ("meta/info.json", "meta/tasks.jsonl", "meta/episodes.jsonl", "meta/episodes_stats.jsonl"):
             jobs.append((di.LEROBOT_URL + name, lerobot / name, None, "lerobot"))
         for e in episodes:
-            jobs += [(di.LEROBOT_URL + name, lerobot / name, None, "lerobot")
-                     for name in di.lerobot_files(e["episode_index"])]
+            jobs += [
+                (di.LEROBOT_URL + name, lerobot / name, None, "lerobot")
+                for name in di.lerobot_files(e["episode_index"])
+            ]
 
     planned = sum(size or 0 for *_, size, _ in jobs)
     print(f"{len(jobs)} files, {planned / GIB:.2f} GiB of listed raw objects", flush=True)
+
     def fetch(job):
         url, path, size, group = job
         transferred = di.download(http, url, path, size)
-        return dict(path=str(path.relative_to(args.data)), url=url, group=group, size_bytes=path.stat().st_size,
-                    transferred_bytes=transferred)
+        return dict(
+            path=str(path.relative_to(args.data)),
+            url=url,
+            group=group,
+            size_bytes=path.stat().st_size,
+            transferred_bytes=transferred,
+        )
 
     files = []
     with ThreadPoolExecutor(args.jobs) as pool:
@@ -98,10 +108,20 @@ def main():
             for role in ("wrist", "ext1", "ext2"):
                 serial = e[f"{role}_serial"]
                 path = calibration(http, raw_dir / e["raw_path"] / f"SN{serial}.conf", serial)
-                calibrations.append(dict(episode_index=e["episode_index"], role=role, serial=serial,
-                                         path=str(path.relative_to(args.data))))
-        missing = [e["episode_index"] for e in episodes if e["raw_path"] and not
-                   (raw_dir / e["raw_path"] / "recordings" / "SVO" / f"{e['wrist_serial']}.svo").is_file()]
+                calibrations.append(
+                    dict(
+                        episode_index=e["episode_index"],
+                        role=role,
+                        serial=serial,
+                        path=str(path.relative_to(args.data)),
+                    )
+                )
+        missing = [
+            e["episode_index"]
+            for e in episodes
+            if e["raw_path"]
+            and not (raw_dir / e["raw_path"] / "recordings" / "SVO" / f"{e['wrist_serial']}.svo").is_file()
+        ]
         if missing:
             raise ValueError(f"Wrist SVO missing for LeRobot episodes {missing}")
 
@@ -112,8 +132,14 @@ def main():
         totals[row["group"]]["bytes"] += row["size_bytes"]
     for value in totals.values():
         value["gib"] = round(value["bytes"] / GIB, 3)
-    manifest = dict(episodes_config=str(args.episodes), raw_episodes=sum(1 for e in episodes if e["raw_path"]),
-                    lerobot_episodes=len(episodes), totals=totals, calibrations=calibrations, files=files)
+    manifest = dict(
+        episodes_config=str(args.episodes),
+        raw_episodes=sum(1 for e in episodes if e["raw_path"]),
+        lerobot_episodes=len(episodes),
+        totals=totals,
+        calibrations=calibrations,
+        files=files,
+    )
     args.data.mkdir(parents=True, exist_ok=True)
     (args.data / "scenario_a_download.json").write_text(json.dumps(manifest, indent=2))
     print(json.dumps(totals, indent=2))

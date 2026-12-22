@@ -10,9 +10,11 @@ from ia3r.sampling import choose_voxels, count_voxels
 
 pytestmark = pytest.mark.skipif(not gpu.available(), reason="needs torch with CUDA")
 
-PARTS = {"palm": ([-0.0375, -0.0424, 0.0025], [0.0375, 0.0424, 0.1033]),
-         "left": ([-0.0135, -0.0741, 0.1183], [0.0135, -0.0426, 0.1628]),
-         "right": ([-0.0135, 0.0426, 0.1183], [0.0135, 0.0741, 0.1628])}
+PARTS = {
+    "palm": ([-0.0375, -0.0424, 0.0025], [0.0375, 0.0424, 0.1033]),
+    "left": ([-0.0135, -0.0741, 0.1183], [0.0135, -0.0426, 0.1628]),
+    "right": ([-0.0135, 0.0426, 0.1183], [0.0135, 0.0741, 0.1628]),
+}
 TCP = 0.144
 
 
@@ -79,8 +81,9 @@ def test_see_through_matches_cpu():
         pose[:3, 3] = [0.02 * i, 0.0, 0.0]
         depth = rng.uniform(0.3, 0.6, (240, 320)).astype(np.float32)
         views.append(View(i, np.zeros((240, 320, 3), np.uint8), depth, rng.random((240, 320)) > 0.1, k, pose))
-    xyz = np.column_stack((rng.uniform(-0.2, 0.3, 100000), rng.uniform(-0.15, 0.15, 100000),
-                           rng.uniform(0.25, 0.65, 100000))).astype(np.float32)
+    xyz = np.column_stack(
+        (rng.uniform(-0.2, 0.3, 100000), rng.uniform(-0.15, 0.15, 100000), rng.uniform(0.25, 0.65, 100000))
+    ).astype(np.float32)
     source = rng.integers(0, 8, len(xyz))
     cpu = see_through(xyz, source, views, (0.0, 0.73), 0.02, 2, 3)
     out = gpu.see_through(xyz, source, views, (0.0, 0.73), 0.02, 2, 3)
@@ -117,9 +120,10 @@ def test_swept_unknown_kinds():
     holes = [(np.full((100, 100), np.nan, dtype=np.float32), np.zeros((100, 100), np.int8), k, np.eye(4))]
     assert gpu.swept_unknown(pose, lattice, holes, 0.01)[0].tolist() == [1, 3, 0]
     # a second view that sees the far point in front of its own surface makes it known
-    views = [(depth, np.full((100, 100), gpu.OTHER, dtype=np.int8), k, np.eye(4)),
-             (np.full((100, 100), 2.0, dtype=np.float32), np.full((100, 100), gpu.OTHER, dtype=np.int8), k,
-              np.eye(4))]
+    views = [
+        (depth, np.full((100, 100), gpu.OTHER, dtype=np.int8), k, np.eye(4)),
+        (np.full((100, 100), 2.0, dtype=np.float32), np.full((100, 100), gpu.OTHER, dtype=np.int8), k, np.eye(4)),
+    ]
     assert gpu.swept_unknown(pose, lattice, views, 0.01)[0].tolist() == [1, 0, 0]
     # poses move the lattice: shifted 5 m sideways, the out-of-view point comes into view and the rest leaves
     shifted = np.eye(4)[None].copy()

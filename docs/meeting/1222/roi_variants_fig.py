@@ -50,10 +50,16 @@ def boxes(R):
         "contact (top 3)": (cands[np.array(ranked[:3])], pinch - half, pinch + half),
         "contact (top 10)": (cands[top], pinch - half, pinch + half),
         "contact (top 30)": (cands[np.array(ranked[:30])], pinch - half, pinch + half),
-        "fingertip (top 10)": (cands[top], np.array([-pad_half[0] - m, -pad_half[1] - 0.011 - m, tip_z - 0.012 - m]),
-                               np.array([pad_half[0] + m, pad_half[1] + 0.011 + m, tip_z + 0.015 + m])),
-        "approach path (top 3)": (cands[top[: st["rois"]["approach_k"]]], body.lo - [grow, grow, travel + grow],
-                                  body.hi + grow),
+        "fingertip (top 10)": (
+            cands[top],
+            np.array([-pad_half[0] - m, -pad_half[1] - 0.011 - m, tip_z - 0.012 - m]),
+            np.array([pad_half[0] + m, pad_half[1] + 0.011 + m, tip_z + 0.015 + m]),
+        ),
+        "approach path (top 3)": (
+            cands[top[: st["rois"]["approach_k"]]],
+            body.lo - [grow, grow, travel + grow],
+            body.hi + grow,
+        ),
         f"uncertain ({len(pick)} of {int(unsure.sum())})": (cands[pick], pinch - half, pinch + half),
     }
 
@@ -68,8 +74,14 @@ def render(R, cam, poses, lo, hi, rgba=(0.12, 0.37, 0.75, 0.22)):
         if scn.ngeom >= scn.maxgeom:
             break
         centre = p[:3, :3] @ ((lo + hi) / 2) + p[:3, 3]
-        mujoco.mjv_initGeom(scn.geoms[scn.ngeom], mujoco.mjtGeom.mjGEOM_BOX, (hi - lo) / 2, centre,
-                            p[:3, :3].ravel(), np.asarray(rgba, dtype=np.float32))
+        mujoco.mjv_initGeom(
+            scn.geoms[scn.ngeom],
+            mujoco.mjtGeom.mjGEOM_BOX,
+            (hi - lo) / 2,
+            centre,
+            p[:3, :3].ravel(),
+            np.asarray(rgba, dtype=np.float32),
+        )
         scn.ngeom += 1
     img = r.render().copy()
     r.close()

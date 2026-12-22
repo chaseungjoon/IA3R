@@ -67,9 +67,16 @@ from compare_scenario_a_roi import fuse  # noqa: E402
 ROIS = ("contact", "shifted_contact", "approach", "shifted_approach")
 MAPS = ("uniform", *ROIS, "reference")
 PLANNERS = (*MAPS, "truth", "nominal")
-LABELS = dict(uniform="uniform 5 mm", contact="contact ROI", shifted_contact="shifted contact",
-              approach="approach ROI", shifted_approach="shifted approach", reference="2 mm reference",
-              truth="true surfaces", nominal="nominal (no planning)")
+LABELS = dict(
+    uniform="uniform 5 mm",
+    contact="contact ROI",
+    shifted_contact="shifted contact",
+    approach="approach ROI",
+    shifted_approach="shifted approach",
+    reference="2 mm reference",
+    truth="true surfaces",
+    nominal="nominal (no planning)",
+)
 PARTS = ("descent", "contact")
 PAD_KEY = dict(strict="on_pads", zone="on_pads_zone")  # closing-check pad rules (ia3r.decisions.closing_check)
 
@@ -125,8 +132,7 @@ def observation_poses(rng, pregrasp, observe, interpolate):
     phi = rng.uniform(0, 2 * np.pi)
     start = np.eye(4)
     start[:3, :3] = r @ rotz(np.radians(rng.uniform(-observe["yaw_deg"], observe["yaw_deg"])))
-    start[:3, 3] = (pregrasp[:3, 3] - r[:, 2] * observe["back_m"]
-                    + r @ [np.cos(phi), np.sin(phi), 0] * observe["side_m"])
+    start[:3, 3] = pregrasp[:3, 3] - r[:, 2] * observe["back_m"] + r @ [np.cos(phi), np.sin(phi), 0] * observe["side_m"]
     return interpolate(start, pregrasp, observe["frames"])
 
 
@@ -151,8 +157,7 @@ def assess(xyz, poses, body, travel, reach, closing, target=None, use_gpu=False)
     if use_gpu:
         with gpu.slot():
             return _assess_gpu(np.asarray(xyz), poses, body, travel, reach, closing, target)
-    out = {k: [] for k in ("clearance", "points", "on_pads", "on_pads_zone", "single", "other_clearance",
-                           "on_target")}
+    out = {k: [] for k in ("clearance", "points", "on_pads", "on_pads_zone", "single", "other_clearance", "on_target")}
     others, own = (xyz, None) if target is None else (xyz[~target], xyz[target])
     for pose in poses:
         if target is None:
@@ -202,17 +207,26 @@ def build_maps(xyz, rgb, rois, budget, use_gpu=False):
         with gpu.slot():
             insides = {name: gpu.pose_boxes_contains(rois[name], xyz) for name in ROIS}
             counter = gpu.VoxelCounter(xyz)
-            inner, solutions, _ = choose_voxels(xyz, insides, target, budget["inner_voxel_candidates_m"],
-                                                budget["max_outer_voxel_m"], budget["tolerance"], counter=counter)
+            inner, solutions, _ = choose_voxels(
+                xyz,
+                insides,
+                target,
+                budget["inner_voxel_candidates_m"],
+                budget["max_outer_voxel_m"],
+                budget["tolerance"],
+                counter=counter,
+            )
             del counter
     else:
         insides = {name: rois[name].contains(xyz) for name in ROIS}
-        inner, solutions, _ = choose_voxels(xyz, insides, target, budget["inner_voxel_candidates_m"],
-                                            budget["max_outer_voxel_m"], budget["tolerance"])
+        inner, solutions, _ = choose_voxels(
+            xyz, insides, target, budget["inner_voxel_candidates_m"], budget["max_outer_voxel_m"], budget["tolerance"]
+        )
     for name in ROIS:
         s = solutions[name]
-        maps[name] = adaptive_map(xyz, rgb, insides[name], s["inner_voxel_m"], s["outer_voxel_m"], name,
-                                  rois[name].describe())
+        maps[name] = adaptive_map(
+            xyz, rgb, insides[name], s["inner_voxel_m"], s["outer_voxel_m"], name, rois[name].describe()
+        )
         maps[name].budget = dict(relative_error=(len(maps[name]) - target) / target, feasible=s["feasible"])
     maps["reference"] = uniform_map(xyz, rgb, budget["reference_voxel_m"], "reference")
     return maps, target, inner
@@ -243,8 +257,9 @@ def simulate(index, cfg, comparison, baseline, settings, envelope, use_gpu=False
     target = np.char.startswith(owner.astype(str), scene.target.name + "_")
 
     body = GripperBody(scene.hull_boxes(g["body_slab_m"]))
-    candidates, params = grasp_candidates(nominal, *(g["candidates"][k] for k in ("yaw_deg", "x_m", "y_m",
-                                                                                  "depth_m")), tcp)
+    candidates, params = grasp_candidates(
+        nominal, *(g["candidates"][k] for k in ("yaw_deg", "x_m", "y_m", "depth_m")), tcp
+    )
     nominal_index = int(np.flatnonzero(~params.any(axis=1))[0])
     pad_half = np.asarray(settings["pad_box_m"]) / 2
     pad_lo, pad_hi = np.array([0, 0, tcp]) - pad_half, np.array([0, 0, tcp]) + pad_half
@@ -267,8 +282,10 @@ def simulate(index, cfg, comparison, baseline, settings, envelope, use_gpu=False
     shape = tuple(cfg["camera"]["size"][::-1])
     cleaning = GripperBody(comparison["gripper_body"])
     silhouette = cleaning.silhouette(scene.t_e_c, scene.k, shape, sf["silhouette_parts"], sf["grow_m"])
-    stereo = OpenCVStereo(StereoCalibration(scene.k, scene.k, cfg["camera"]["baseline_m"],
-                                            tuple(cfg["camera"]["size"]), np.eye(4), {}), baseline["stereo"])
+    stereo = OpenCVStereo(
+        StereoCalibration(scene.k, scene.k, cfg["camera"]["baseline_m"], tuple(cfg["camera"]["size"]), np.eye(4), {}),
+        baseline["stereo"],
+    )
     views = {c: [] for c in cfg["depth"]}
     stereo_error = []
     for i, pose in enumerate(poses):
@@ -291,36 +308,57 @@ def simulate(index, cfg, comparison, baseline, settings, envelope, use_gpu=False
     approach = PoseBoxes(descent, envelope["lo"] - grow, envelope["hi"] + grow)
     lateral = horizontal_lateral(descent[0, :3, :3] @ centre + descent[0, :3, 3], pad_nominal, nominal[:3, 0])
     shift = comparison["rois"]["shift_m"] * lateral
-    rois = dict(contact=PoseBoxes(nominal[None], centre - half, centre + half), approach=approach,
-                shifted_contact=PoseBoxes(shift_poses(nominal[None], shift), centre - half, centre + half),
-                shifted_approach=PoseBoxes(shift_poses(descent, shift), approach.lo, approach.hi))
+    rois = dict(
+        contact=PoseBoxes(nominal[None], centre - half, centre + half),
+        approach=approach,
+        shifted_contact=PoseBoxes(shift_poses(nominal[None], shift), centre - half, centre + half),
+        shifted_approach=PoseBoxes(shift_poses(descent, shift), approach.lo, approach.hi),
+    )
     parts = dict(descent=approach, contact=PoseBoxes(true[None], centre - half, centre + half))
     truth_in = {part: parts[part].contains(truth) for part in PARTS}
 
     workspace, rows = baseline["roi"], baseline["mask_rows"]
     visible, rows_out, decisions = None, [], {}
-    scene_row = dict(scene=index, attempts=attempts, handle_width_mm=scene.target.handle[0] * 1000,
-                     handle_thickness_mm=scene.target.handle[1] * 1000,
-                     lean_deg=float(np.degrees(np.arccos(np.clip(axis[2], -1, 1)))),
-                     nominal_offset_mm=float(np.linalg.norm(pad_nominal - pad_true) * 1000),
-                     nominal_yaw_deg=float(np.degrees(np.arccos(np.clip(nominal[:3, 1] @ true[:3, 1], -1, 1)))),
-                     truth_points=len(truth), truth_width_mm=None if truth_width is None else truth_width * 1000,
-                     graspable_candidates=int(graspable.sum()), nominal_graspable=bool(graspable[nominal_index]),
-                     nominal_true_clearance_mm=float(gt_clearance[nominal_index] * 1000),
-                     stereo_median_error_mm=float(np.median(np.concatenate(stereo_error)) * 1000)
-                     if stereo_error else None)
+    scene_row = dict(
+        scene=index,
+        attempts=attempts,
+        handle_width_mm=scene.target.handle[0] * 1000,
+        handle_thickness_mm=scene.target.handle[1] * 1000,
+        lean_deg=float(np.degrees(np.arccos(np.clip(axis[2], -1, 1)))),
+        nominal_offset_mm=float(np.linalg.norm(pad_nominal - pad_true) * 1000),
+        nominal_yaw_deg=float(np.degrees(np.arccos(np.clip(nominal[:3, 1] @ true[:3, 1], -1, 1)))),
+        truth_points=len(truth),
+        truth_width_mm=None if truth_width is None else truth_width * 1000,
+        graspable_candidates=int(graspable.sum()),
+        nominal_graspable=bool(graspable[nominal_index]),
+        nominal_true_clearance_mm=float(gt_clearance[nominal_index] * 1000),
+        stereo_median_error_mm=float(np.median(np.concatenate(stereo_error)) * 1000) if stereo_error else None,
+    )
     for condition in cfg["depth"]:
         frames = views[condition]
-        xyz, rgb, self_fraction, see_fraction = fuse(lambda o, f=frames: f[o], run, list(range(len(frames))),
-                                                     workspace, rows, cleaning, sf["grow_m"],
-                                                     comparison["free_space"],
-                                                     gpu_see_through if use_gpu else see_through)
+        xyz, rgb, self_fraction, see_fraction = fuse(
+            lambda o, f=frames: f[o],
+            run,
+            list(range(len(frames))),
+            workspace,
+            rows,
+            cleaning,
+            sf["grow_m"],
+            comparison["free_space"],
+            gpu_see_through if use_gpu else see_through,
+        )
         if condition == "ideal" or visible is None:
             visible = nearest_mm(truth, xyz) <= m["visible_mm"]
         maps, budget, inner = build_maps(xyz, rgb, rois, comparison["budget"], use_gpu)
-        scene_row.update({f"{condition}_input_points": len(xyz), f"{condition}_budget": budget,
-                          f"{condition}_inner_voxel_mm": inner * 1000,
-                          f"{condition}_self_filtered": self_fraction, f"{condition}_see_through": see_fraction})
+        scene_row.update(
+            {
+                f"{condition}_input_points": len(xyz),
+                f"{condition}_budget": budget,
+                f"{condition}_inner_voxel_mm": inner * 1000,
+                f"{condition}_self_filtered": self_fraction,
+                f"{condition}_see_through": see_fraction,
+            }
+        )
         for name in PLANNERS:
             base = dict(scene=index, map=name)
             if name in MAPS:
@@ -329,27 +367,38 @@ def simulate(index, cfg, comparison, baseline, settings, envelope, use_gpu=False
                 a = assess(local, candidates, body, g["pregrasp_m"], m["reach_m"], closing, use_gpu=use_gpu)
                 dump |= {f"{condition}/{name}/{k}": v for k, v in a.items()}
                 clearance = a["clearance"]
-                base.update(points=len(mp), budget_error=(len(mp) - budget) / budget,
-                            inner_voxel_mm=mp.inner_voxel_m * 1000, outer_voxel_mm=mp.outer_voxel_m * 1000)
+                base.update(
+                    points=len(mp),
+                    budget_error=(len(mp) - budget) / budget,
+                    inner_voxel_mm=mp.inner_voxel_m * 1000,
+                    outer_voxel_mm=mp.outer_voxel_m * 1000,
+                )
                 for part in PARTS:
                     seen = truth[truth_in[part] & visible]
                     own = mp.xyz[parts[part].contains(mp.xyz)]
                     completeness, accuracy = nearest_mm(seen, mp.xyz), nearest_mm(own, truth)
-                    base.update({f"{part}_points": len(own), f"{part}_visible_truth": len(seen),
-                                 f"{part}_completeness": None if completeness is None
-                                 else float(np.mean(completeness <= m["within_mm"])),
-                                 f"{part}_accuracy_mm": None if accuracy is None else float(np.median(accuracy))})
+                    base.update(
+                        {
+                            f"{part}_points": len(own),
+                            f"{part}_visible_truth": len(seen),
+                            f"{part}_completeness": None
+                            if completeness is None
+                            else float(np.mean(completeness <= m["within_mm"])),
+                            f"{part}_accuracy_mm": None if accuracy is None else float(np.median(accuracy)),
+                        }
+                    )
                 delta = (clearance - gt_clearance) * 1000
                 free = clearance >= g["margin_m"]
                 _, width = gap_width(nominal, local, pad_lo, pad_hi, widths)
-                base.update(clearance_abs_err_mm=float(np.median(np.abs(delta))),
-                            clearance_over=float(np.mean(delta > m["flag_mm"])),
-                            false_free=float(np.mean(free & (gt_clearance < 0))),
-                            false_blocked=float(np.mean(~free & (gt_clearance >= g["margin_m"]))),
-                            nominal_clearance_err_mm=float(delta[nominal_index]),
-                            width_mm=None if width is None else width * 1000,
-                            abs_width_err_mm=None if width is None or truth_width is None
-                            else abs(width - truth_width) * 1000)
+                base.update(
+                    clearance_abs_err_mm=float(np.median(np.abs(delta))),
+                    clearance_over=float(np.mean(delta > m["flag_mm"])),
+                    false_free=float(np.mean(free & (gt_clearance < 0))),
+                    false_blocked=float(np.mean(~free & (gt_clearance >= g["margin_m"]))),
+                    nominal_clearance_err_mm=float(delta[nominal_index]),
+                    width_mm=None if width is None else width * 1000,
+                    abs_width_err_mm=None if width is None or truth_width is None else abs(width - truth_width) * 1000,
+                )
             for rule in rules:
                 arm = arm_name(condition, rule)
                 row = dict(base, condition=arm)
@@ -358,36 +407,46 @@ def simulate(index, cfg, comparison, baseline, settings, envelope, use_gpu=False
                     row.update(closes_agree=float(np.mean(closes == gt_closes[rule])))
                     choice = choose_grasp(clearance, closes, params, g["margin_m"], g["clearance_cap_m"], g["tie_m"])
                 elif name == "truth":
-                    choice = choose_grasp(gt_clearance, gt_closes[rule], params, g["margin_m"], g["clearance_cap_m"],
-                                          g["tie_m"])
+                    choice = choose_grasp(
+                        gt_clearance, gt_closes[rule], params, g["margin_m"], g["clearance_cap_m"], g["tie_m"]
+                    )
                 else:
                     choice = nominal_index
                 if choice is not None and choice not in decisions:
                     decisions[choice] = scene.execute(state, poses[-1], candidates[choice], phys)
                 dump[f"{arm}/{name}/choice"] = -1 if choice is None else choice
                 outcome = decisions.get(choice) if choice is not None else None
-                row.update(abstain=choice is None, choice=choice,
-                           choice_params=None if choice is None else "/".join(f"{v:g}" for v in params[choice]),
-                           chosen_true_clearance_mm=None if choice is None else float(gt_clearance[choice] * 1000),
-                           chosen_graspable=bool(choice is not None and graspable[choice]))
+                row.update(
+                    abstain=choice is None,
+                    choice=choice,
+                    choice_params=None if choice is None else "/".join(f"{v:g}" for v in params[choice]),
+                    chosen_true_clearance_mm=None if choice is None else float(gt_clearance[choice] * 1000),
+                    chosen_graspable=bool(choice is not None and graspable[choice]),
+                )
                 if outcome is None:
-                    row.update(success=False, clean_success=False, approach_contact=False, pushed_mm=None,
-                               rise_mm=None)
+                    row.update(success=False, clean_success=False, approach_contact=False, pushed_mm=None, rise_mm=None)
                 else:
                     contact = bool(outcome["approach_contacts"])
-                    row.update(success=outcome["success"], approach_contact=contact,
-                               approach_contacts=";".join(outcome["approach_contacts"]),
-                               pushed_mm=outcome["pushed_m"] * 1000, rise_mm=outcome["rise_m"] * 1000,
-                               clean_success=bool(outcome["success"] and not contact
-                                                  and outcome["pushed_m"] < phys["pushed_m"]))
+                    row.update(
+                        success=outcome["success"],
+                        approach_contact=contact,
+                        approach_contacts=";".join(outcome["approach_contacts"]),
+                        pushed_mm=outcome["pushed_m"] * 1000,
+                        rise_mm=outcome["rise_m"] * 1000,
+                        clean_success=bool(
+                            outcome["success"] and not contact and outcome["pushed_m"] < phys["pushed_m"]
+                        ),
+                    )
                 rows_out.append(row)
     scene_row["executions"] = len(decisions)
     scene_row["seconds"] = time.time() - began
     dump["graspable"] = graspable
     for k in ("success", "approach_contact", "pushed_m", "rise_m"):
         key = "approach_contacts" if k == "approach_contact" else k
-        dump[f"executed/{k}"] = np.array([[c, bool(o[key]) if k == "approach_contact" else o[key]]
-                                          for c, o in sorted(decisions.items())], dtype=float).reshape(-1, 2)
+        dump[f"executed/{k}"] = np.array(
+            [[c, bool(o[key]) if k == "approach_contact" else o[key]] for c, o in sorted(decisions.items())],
+            dtype=float,
+        ).reshape(-1, 2)
     if output is not None:
         np.savez_compressed(Path(output) / "candidates" / f"scene_{index:03d}.npz", **dump)
     return scene_row, rows_out
@@ -397,12 +456,23 @@ def paired(rows, condition, metric, a, b, higher_better):
     """Scenes where planner/map ``a`` beats / loses to / ties ``b`` on ``metric`` (booleans count as 0/1)."""
     by = {(r["scene"], r["map"]): r.get(metric) for r in rows if r["condition"] == condition}
     scenes = sorted({r["scene"] for r in rows})
-    diffs = np.array([float(by[(s, a)]) - float(by[(s, b)]) for s in scenes
-                      if by.get((s, a)) is not None and by.get((s, b)) is not None]) * (1 if higher_better else -1)
+    diffs = np.array(
+        [
+            float(by[(s, a)]) - float(by[(s, b)])
+            for s in scenes
+            if by.get((s, a)) is not None and by.get((s, b)) is not None
+        ]
+    ) * (1 if higher_better else -1)
     win, loss = int((diffs > 1e-9).sum()), int((diffs < -1e-9).sum())
     p = binomtest(win, win + loss).pvalue if win + loss else None
-    return dict(win=win, loss=loss, tie=len(diffs) - win - loss, mean=float(diffs.mean()) if len(diffs) else None,
-                median=float(np.median(diffs)) if len(diffs) else None, p=p)
+    return dict(
+        win=win,
+        loss=loss,
+        tie=len(diffs) - win - loss,
+        mean=float(diffs.mean()) if len(diffs) else None,
+        median=float(np.median(diffs)) if len(diffs) else None,
+        p=p,
+    )
 
 
 GEOMETRY = [  # (column, label, higher is better)
@@ -424,8 +494,13 @@ OUTCOMES = [  # (column, label, higher is better)
     ("success", "physics: target lifted with both pads", True),
     ("clean_success", "physics: clean success (+ no other contact, not pushed)", True),
 ]
-PAIRS = [("contact", "uniform"), ("approach", "uniform"), ("contact", "shifted_contact"),
-         ("uniform", "nominal"), ("contact", "nominal")]
+PAIRS = [
+    ("contact", "uniform"),
+    ("approach", "uniform"),
+    ("contact", "shifted_contact"),
+    ("uniform", "nominal"),
+    ("contact", "nominal"),
+]
 
 
 def fmt(value, spec=".3f"):
@@ -433,8 +508,9 @@ def fmt(value, spec=".3f"):
 
 
 def aggregate(rows, condition, name, metric):
-    values = [float(r[metric]) for r in rows if r["condition"] == condition and r["map"] == name
-              and r.get(metric) is not None]
+    values = [
+        float(r[metric]) for r in rows if r["condition"] == condition and r["map"] == name and r.get(metric) is not None
+    ]
     return values
 
 
@@ -442,10 +518,14 @@ def summary_markdown(cfg, scenes, rows):
     e = lambda key: np.median([s[key] for s in scenes if s.get(key) is not None])  # noqa: E731
     g = cfg["grasp"]
     count = int(np.prod([len(g["candidates"][k]) for k in ("yaw_deg", "x_m", "y_m", "depth_m")]))
-    budgets = ", ".join(f"{c} {e(f'{c}_budget'):,.0f} points (input {e(f'{c}_input_points'):,.0f}, inner voxel "
-                        f"{e(f'{c}_inner_voxel_mm'):g} mm)" for c in cfg["depth"])
+    budgets = ", ".join(
+        f"{c} {e(f'{c}_budget'):,.0f} points (input {e(f'{c}_input_points'):,.0f}, inner voxel "
+        f"{e(f'{c}_inner_voxel_mm'):g} mm)"
+        for c in cfg["depth"]
+    )
     lines = [
-        "# Scenario A · simulation with known geometry (PLAN.md §8.3 step 6)", "",
+        "# Scenario A · simulation with known geometry (PLAN.md §8.3 step 6)",
+        "",
         f"{len(scenes)} scenes (seed {cfg['seed']}). Target handle median {e('handle_width_mm'):.1f} × "
         f"{e('handle_thickness_mm'):.1f} mm, lean {e('lean_deg'):.1f}°. Nominal grasp = true + noise (median pad "
         f"offset {e('nominal_offset_mm'):.1f} mm, yaw {e('nominal_yaw_deg'):.1f}°); nominal graspable in truth in "
@@ -453,10 +533,17 @@ def summary_markdown(cfg, scenes, rows):
         f"{e('graspable_candidates'):.0f} of {count} candidates graspable in truth. {g['observe']['frames']} wrist "
         f"frames per scene; SGBM median depth error "
         f"{e('stereo_median_error_mm'):.2f} mm on pixels valid in both.",
-        "", f"Budgets (median): {budgets}.", ""]
+        "",
+        f"Budgets (median): {budgets}.",
+        "",
+    ]
     for condition in arms(cfg):
-        lines += [f"## {condition} depth", "", "| metric | " + " | ".join(LABELS[n] for n in PLANNERS) + " |",
-                  "| --- |" + " ---: |" * len(PLANNERS)]
+        lines += [
+            f"## {condition} depth",
+            "",
+            "| metric | " + " | ".join(LABELS[n] for n in PLANNERS) + " |",
+            "| --- |" + " ---: |" * len(PLANNERS),
+        ]
         for metric, label, _ in GEOMETRY:
             cells = []
             for n in PLANNERS:
@@ -469,9 +556,13 @@ def summary_markdown(cfg, scenes, rows):
                 v = aggregate(rows, condition, n, metric)
                 cells.append(f"{int(sum(v))}/{len(v)}" if v else "")
             lines.append(f"| {label} | " + " | ".join(cells) + " |")
-        lines += ["", "Paired by scene (win / loss / tie · mean improvement · sign-test p):", "",
-                  "| metric | " + " | ".join(f"{LABELS[a]} vs {LABELS[b]}" for a, b in PAIRS) + " |",
-                  "| --- |" + " --- |" * len(PAIRS)]
+        lines += [
+            "",
+            "Paired by scene (win / loss / tie · mean improvement · sign-test p):",
+            "",
+            "| metric | " + " | ".join(f"{LABELS[a]} vs {LABELS[b]}" for a, b in PAIRS) + " |",
+            "| --- |" + " --- |" * len(PAIRS),
+        ]
         for metric, label, higher in GEOMETRY + OUTCOMES:
             cells = []
             for a, b in PAIRS:
@@ -482,54 +573,74 @@ def summary_markdown(cfg, scenes, rows):
                 cells.append(f"{p['win']}/{p['loss']}/{p['tie']} · {fmt(p['mean'], '+.3f')} · p={fmt(p['p'], '.2g')}")
             lines.append(f"| {label} | " + " | ".join(cells) + " |")
         lines.append("")
-    lines += ["## Scenes", "", "| scene | handle w×t (mm) | nominal off (mm) | graspable | "
-              + " | ".join(f"{c}: U/C/A clean" for c in arms(cfg)) + " | truth / nominal clean |",
-              "| --- | --- | --- | --- |" + " --- |" * len(arms(cfg)) + " --- |"]
+    lines += [
+        "## Scenes",
+        "",
+        "| scene | handle w×t (mm) | nominal off (mm) | graspable | "
+        + " | ".join(f"{c}: U/C/A clean" for c in arms(cfg))
+        + " | truth / nominal clean |",
+        "| --- | --- | --- | --- |" + " --- |" * len(arms(cfg)) + " --- |",
+    ]
     by = {(r["scene"], r["condition"], r["map"]): r for r in rows}
     mark = lambda r: "✓" if r["clean_success"] else ("s" if r["success"] else ("–" if r["abstain"] else "✗"))  # noqa: E731
     for s in scenes:
-        cells = ["/".join(mark(by[(s["scene"], c, n)]) for n in ("uniform", "contact", "approach"))
-                 for c in arms(cfg)]
+        cells = ["/".join(mark(by[(s["scene"], c, n)]) for n in ("uniform", "contact", "approach")) for c in arms(cfg)]
         c0 = cfg["depth"][0]
-        lines.append(f"| {s['scene']} | {s['handle_width_mm']:.1f}×{s['handle_thickness_mm']:.1f} | "
-                     f"{s['nominal_offset_mm']:.1f} | {s['graspable_candidates']} | " + " | ".join(cells)
-                     + f" | {mark(by[(s['scene'], c0, 'truth')])} / {mark(by[(s['scene'], c0, 'nominal')])} |")
+        lines.append(
+            f"| {s['scene']} | {s['handle_width_mm']:.1f}×{s['handle_thickness_mm']:.1f} | "
+            f"{s['nominal_offset_mm']:.1f} | {s['graspable_candidates']} | "
+            + " | ".join(cells)
+            + f" | {mark(by[(s['scene'], c0, 'truth')])} / {mark(by[(s['scene'], c0, 'nominal')])} |"
+        )
     lines += ["", "✓ clean success, s success with other contact or push, ✗ failure, – planner abstained.", ""]
     return "\n".join(lines)
 
 
 def figure(path, cfg, rows):
-    picks = [("contact_completeness", "true pad region completeness", True),
-             ("clearance_abs_err_mm", "clearance |map − truth| (mm)", False),
-             ("abs_width_err_mm", "|width − truth| (mm)", False)]
-    fig, axes = plt.subplots(len(arms(cfg)), len(picks) + 1, figsize=(4.2 * (len(picks) + 1),
-                                                                        3.6 * len(arms(cfg))),
-                             layout="constrained", squeeze=False)
+    picks = [
+        ("contact_completeness", "true pad region completeness", True),
+        ("clearance_abs_err_mm", "clearance |map − truth| (mm)", False),
+        ("abs_width_err_mm", "|width − truth| (mm)", False),
+    ]
+    fig, axes = plt.subplots(
+        len(arms(cfg)),
+        len(picks) + 1,
+        figsize=(4.2 * (len(picks) + 1), 3.6 * len(arms(cfg))),
+        layout="constrained",
+        squeeze=False,
+    )
     for row_axes, condition in zip(axes, arms(cfg), strict=True):
         for ax, (metric, label, higher) in zip(row_axes, picks, strict=False):
             by = {(r["scene"], r["map"]): r.get(metric) for r in rows if r["condition"] == condition}
             scenes = sorted({r["scene"] for r in rows})
             for i, name in enumerate(ROIS + ("reference",)):
-                d = [by[(s, name)] - by[(s, "uniform")] for s in scenes
-                     if by.get((s, name)) is not None and by.get((s, "uniform")) is not None]
-                ax.scatter(np.full(len(d), i) + np.random.default_rng(0).uniform(-.15, .15, len(d)), d, s=9, alpha=.7)
+                d = [
+                    by[(s, name)] - by[(s, "uniform")]
+                    for s in scenes
+                    if by.get((s, name)) is not None and by.get((s, "uniform")) is not None
+                ]
+                ax.scatter(
+                    np.full(len(d), i) + np.random.default_rng(0).uniform(-0.15, 0.15, len(d)), d, s=9, alpha=0.7
+                )
                 if d:
-                    ax.plot([i - .3, i + .3], [np.median(d)] * 2, color="k")
-            ax.axhline(0, color="grey", lw=.8)
-            ax.set_xticks(range(len(ROIS) + 1), [LABELS[n] for n in ROIS + ("reference",)], rotation=30,
-                          ha="right", fontsize=8)
-            ax.set_title(f"{condition}: {label}\n(map − uniform; {'higher' if higher else 'lower'} is better)",
-                         fontsize=9)
-            ax.grid(alpha=.25)
+                    ax.plot([i - 0.3, i + 0.3], [np.median(d)] * 2, color="k")
+            ax.axhline(0, color="grey", lw=0.8)
+            ax.set_xticks(
+                range(len(ROIS) + 1), [LABELS[n] for n in ROIS + ("reference",)], rotation=30, ha="right", fontsize=8
+            )
+            ax.set_title(
+                f"{condition}: {label}\n(map − uniform; {'higher' if higher else 'lower'} is better)", fontsize=9
+            )
+            ax.grid(alpha=0.25)
         ax = row_axes[-1]
         for j, metric in enumerate(("success", "clean_success")):
             rates = [np.mean(aggregate(rows, condition, n, metric)) for n in PLANNERS]
-            ax.bar(np.arange(len(PLANNERS)) + (j - .5) * .4, rates, .4, label=metric.replace("_", " "))
+            ax.bar(np.arange(len(PLANNERS)) + (j - 0.5) * 0.4, rates, 0.4, label=metric.replace("_", " "))
         ax.set_xticks(range(len(PLANNERS)), [LABELS[n] for n in PLANNERS], rotation=35, ha="right", fontsize=8)
         ax.set_ylim(0, 1)
         ax.set_title(f"{condition}: physics outcome rate", fontsize=9)
         ax.legend(fontsize=8)
-        ax.grid(alpha=.25, axis="y")
+        ax.grid(alpha=0.25, axis="y")
     fig.savefig(path, dpi=130)
     plt.close(fig)
 
@@ -556,8 +667,11 @@ def main():
     baseline = yaml.safe_load(Path(cfg["baseline_config"]).read_text())
     evaluation = yaml.safe_load(Path(cfg["evaluation_config"]).read_text())
     settings = yaml.safe_load(Path(cfg["labels"]).read_text())["settings"]
-    envelope = dict(lo=np.asarray(evaluation["gripper"]["open_envelope_lo_m"]),
-                    hi=np.asarray(evaluation["gripper"]["open_envelope_hi_m"]), margin=evaluation["passage_margin_m"])
+    envelope = dict(
+        lo=np.asarray(evaluation["gripper"]["open_envelope_lo_m"]),
+        hi=np.asarray(evaluation["gripper"]["open_envelope_hi_m"]),
+        margin=evaluation["passage_margin_m"],
+    )
     output = args.output or Path(cfg["output"])
     (output / "figures").mkdir(parents=True, exist_ok=True)
     (output / "candidates").mkdir(exist_ok=True)
@@ -565,10 +679,13 @@ def main():
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     context = multiprocessing.get_context("spawn")
     slots = context.BoundedSemaphore(args.gpu_slots)
-    with ProcessPoolExecutor(max_workers=args.jobs, mp_context=context, initializer=gpu.share,
-                             initargs=(slots,)) as pool:
-        futures = [pool.submit(simulate, i, cfg, comparison, baseline, settings, envelope, use_gpu, output)
-                   for i in range(cfg["scenes"])]
+    with ProcessPoolExecutor(
+        max_workers=args.jobs, mp_context=context, initializer=gpu.share, initargs=(slots,)
+    ) as pool:
+        futures = [
+            pool.submit(simulate, i, cfg, comparison, baseline, settings, envelope, use_gpu, output)
+            for i in range(cfg["scenes"])
+        ]
         results = []
         for f in futures:
             results.append(f.result())
@@ -577,8 +694,14 @@ def main():
     rows = [row for r in results for row in r[1]]
     save_csv(output / "scenes.csv", scenes)
     save_csv(output / "maps.csv", rows)
-    save_json(output / "config.json", dict(config=cfg, comparison=comparison, settings=dict(
-        tcp_offset_m=settings["tcp_offset_m"], pad_box_m=settings["pad_box_m"])))
+    save_json(
+        output / "config.json",
+        dict(
+            config=cfg,
+            comparison=comparison,
+            settings=dict(tcp_offset_m=settings["tcp_offset_m"], pad_box_m=settings["pad_box_m"]),
+        ),
+    )
     (output / "summary.md").write_text(summary_markdown(cfg, scenes, rows))
     figure(output / "figures" / "sim_comparison.png", cfg, rows)
     print(f"{len(scenes)} scenes → {output}")

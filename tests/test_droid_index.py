@@ -16,17 +16,30 @@ def test_scenario_a_rule_keeps_tool_holders_and_excludes_dish_racks():
 
 def test_resolve_uses_length_and_leaves_contested_or_missing_episodes_unresolved():
     root = di.RAW_ROOT
-    raw = di.raw_episode_index([f"{root}IRIS/success/d/a/metadata_A.json", f"{root}IRIS/success/d/b/metadata_B.json",
-                                f"{root}IRIS/success/d/c/metadata_C.json"])
+    raw = di.raw_episode_index(
+        [
+            f"{root}IRIS/success/d/a/metadata_A.json",
+            f"{root}IRIS/success/d/b/metadata_B.json",
+            f"{root}IRIS/success/d/c/metadata_C.json",
+        ]
+    )
     tasks = {0: "Remove a fork from the cutlery holder.", 1: "Take the fork from the rack", 2: "Take the spoon"}
-    by_text = di.annotation_index({"A": {"t1": "remove a fork from the cutlery holder"},
-                                   "B": {"t1": "Remove a fork from the cutlery holder", "t2": ""},
-                                   "C": {"t1": "take the fork from the rack"},
-                                   "X": {"t1": "take the fork from the rack"},
-                                   "Y": {"t1": "take the spoon"}})
+    by_text = di.annotation_index(
+        {
+            "A": {"t1": "remove a fork from the cutlery holder"},
+            "B": {"t1": "Remove a fork from the cutlery holder", "t2": ""},
+            "C": {"t1": "take the fork from the rack"},
+            "X": {"t1": "take the fork from the rack"},
+            "Y": {"t1": "take the spoon"},
+        }
+    )
     lengths = {"A": 150, "B": 200, "C": 216}
-    episodes = [dict(episode_index=1, length=199, task_index=0), dict(episode_index=2, length=215, task_index=1),
-                dict(episode_index=3, length=215, task_index=1), dict(episode_index=4, length=10, task_index=2)]
+    episodes = [
+        dict(episode_index=1, length=199, task_index=0),
+        dict(episode_index=2, length=215, task_index=1),
+        dict(episode_index=3, length=215, task_index=1),
+        dict(episode_index=4, length=10, task_index=2),
+    ]
     rows = {r["episode_index"]: r for r in di.resolve(episodes, tasks, by_text, raw, lengths)}
     assert rows[1]["status"] == "resolved" and rows[1]["raw_path"] == "IRIS/success/d/b"
     # Two equal-length episodes of the same task compete for the one released candidate.

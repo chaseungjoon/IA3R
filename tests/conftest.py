@@ -33,7 +33,7 @@ def render(pose):
     for z, bounded in ((0.0, False), (CUP[4], True)):
         t = (z - origin[2]) / world[:, 2]
         hit = origin + t[:, None] * world
-        inside = (t > 0)
+        inside = t > 0
         if bounded:
             inside &= (hit[:, 0] >= CUP[0]) & (hit[:, 0] <= CUP[1]) & (hit[:, 1] >= CUP[2]) & (hit[:, 1] <= CUP[3])
         depth = np.where(inside & ~(np.isfinite(depth) & (depth < t)), t, depth)
@@ -52,8 +52,15 @@ def synthetic_run(tmp_path):
         depth = render(camera[i])
         rgb = np.zeros((*SHAPE, 3), np.uint8)
         rgb[..., 0] = np.clip(depth * 400, 0, 255).astype(np.uint8)
-        np.savez_compressed(run / "frames" / f"{i:06}.npz", rgb=rgb, depth_m=depth, K=K, valid=np.isfinite(depth),
-                            roi_mask=np.isfinite(depth), timestamp_ms=i)
+        np.savez_compressed(
+            run / "frames" / f"{i:06}.npz",
+            rgb=rgb,
+            depth_m=depth,
+            K=K,
+            valid=np.isfinite(depth),
+            roi_mask=np.isfinite(depth),
+            timestamp_ms=i,
+        )
         rows.append(dict(observation=i, status="synchronized", split="held_out" if (i + 1) % 5 == 0 else "fusion"))
     with (run / "frame_selection.csv").open("w", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
@@ -63,13 +70,18 @@ def synthetic_run(tmp_path):
     (run / "calibration.json").write_text(json.dumps({"geometry": {"input": {"size": [SHAPE[1], SHAPE[0]]}}}))
     (run / "runtime.json").write_text(json.dumps({"peak_rss_mib": 100.0}))
     config = cfg._read(ROOT / "configs" / "clvr.yaml")
-    config.update(frames_run=str(run), output=str(tmp_path / "out"), episode_dir=None,
-                  config_path=str(ROOT / "configs" / "clvr.yaml"))
+    config.update(
+        frames_run=str(run),
+        output=str(tmp_path / "out"),
+        episode_dir=None,
+        config_path=str(ROOT / "configs" / "clvr.yaml"),
+    )
     config["masks"].update(workspace_m=[-0.4, -0.3, -0.05, 0.4, 0.3, 0.2], mask_rows=None)
     config["budget"].update(reference_voxel_m=0.02)
     config["adaptive"].update(inner_voxel_candidates_m=[0.01, 0.015], max_outer_voxel_m=0.1)
     config["roi"]["manual_box_m"] = [0.03, -0.07, -0.01, 0.12, 0.07, 0.09]
-    config["roi"]["path"].update(tcp_offset_m=[0.0, 0.0, HEIGHT - 0.04], end_observation=9, shift_m=0.15,
-                                 gripper_width_m=0.06, margin_m=0.02)
+    config["roi"]["path"].update(
+        tcp_offset_m=[0.0, 0.0, HEIGHT - 0.04], end_observation=9, shift_m=0.15, gripper_width_m=0.06, margin_m=0.02
+    )
     config["evaluation"].update(pixel_stride=1, min_pixels=5, baseline_check_min_pixels=5)
     return cfg.validate(config)

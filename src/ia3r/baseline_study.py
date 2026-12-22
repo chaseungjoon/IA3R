@@ -45,8 +45,13 @@ def distance_stats(query, target):
     if not len(query) or not len(target):
         return dict(mean_mm=None, median_mm=None, p95_mm=None, within_2mm=None, within_5mm=None)
     d = cKDTree(target).query(query, workers=-1)[0] * 1000
-    return dict(mean_mm=float(d.mean()), median_mm=float(np.median(d)), p95_mm=float(np.percentile(d, 95)),
-                within_2mm=float(np.mean(d <= 2)), within_5mm=float(np.mean(d <= 5)))
+    return dict(
+        mean_mm=float(d.mean()),
+        median_mm=float(np.median(d)),
+        p95_mm=float(np.percentile(d, 95)),
+        within_2mm=float(np.mean(d <= 2)),
+        within_5mm=float(np.mean(d <= 5)),
+    )
 
 
 def frame_clouds(run, observations, workspace, rows, voxel, directory=None):
@@ -62,14 +67,22 @@ def frame_clouds(run, observations, workspace, rows, voxel, directory=None):
         position = view.pose[:3, 3]
         first = position if first is None else first
         frame_keys = voxel_keys(s.xyz, voxel)
-        row = dict(observation=observation, split="fusion" if observation in fusion else "held_out",
-                   width=view.shape[1], height=view.shape[0],
-                   valid_fraction=float((view.valid & np.isfinite(view.depth) & (view.depth > 0)).mean()),
-                   valid_points=s.valid_points, masked_points=len(s.xyz), frame_bytes=len(s.xyz) * POINT_BYTES,
-                   frame_voxels=len(frame_keys),
-                   camera_x_m=float(position[0]), camera_y_m=float(position[1]), camera_z_m=float(position[2]),
-                   camera_travel_m=float(np.linalg.norm(position - first)),
-                   median_depth_m=float(np.median(view.depth[view.valid])) if view.valid.any() else None)
+        row = dict(
+            observation=observation,
+            split="fusion" if observation in fusion else "held_out",
+            width=view.shape[1],
+            height=view.shape[0],
+            valid_fraction=float((view.valid & np.isfinite(view.depth) & (view.depth > 0)).mean()),
+            valid_points=s.valid_points,
+            masked_points=len(s.xyz),
+            frame_bytes=len(s.xyz) * POINT_BYTES,
+            frame_voxels=len(frame_keys),
+            camera_x_m=float(position[0]),
+            camera_y_m=float(position[1]),
+            camera_z_m=float(position[2]),
+            camera_travel_m=float(np.linalg.norm(position - first)),
+            median_depth_m=float(np.median(view.depth[view.valid])) if view.valid.any() else None,
+        )
         if observation in fusion:
             raw_total += len(s.xyz)
             new = np.setdiff1d(frame_keys, keys, assume_unique=True)
@@ -97,7 +110,7 @@ def _growth_figure(path, stats, voxel):
     axes[1].bar(x, [r["new_voxels"] for r in fused], color="#17bebb")
     axes[1].set(xlabel="fusion frame", ylabel="new voxels", title="New voxels per frame")
     for ax in axes:
-        ax.grid(alpha=.25)
+        ax.grid(alpha=0.25)
     figures._save(fig, path)
 
 
@@ -110,16 +123,33 @@ def _maps_figure(path, maps, workspace):
     figures._save(fig, path)
 
 
-def run(frames_run, output, workspace, mask_rows, uniform_voxel=0.005, reference_voxel=0.002, sweep=(),
-        pixel_stride=2, splat_px=1, min_pixels=50, save_frame_clouds=True):
+def run(
+    frames_run,
+    output,
+    workspace,
+    mask_rows,
+    uniform_voxel=0.005,
+    reference_voxel=0.002,
+    sweep=(),
+    pixel_stride=2,
+    splat_px=1,
+    min_pixels=50,
+    save_frame_clouds=True,
+):
     """Run the baseline on one frames run. Returns the per-episode results dict (also saved as results.json)."""
     output = Path(output)
     for sub in ("clouds", "figures"):
         (output / sub).mkdir(parents=True, exist_ok=True)
     frames = FrameRun(frames_run)
     observations = sorted(frames.fusion + frames.held_out)
-    xyz, rgb, per_frame = frame_clouds(frames, observations, workspace, mask_rows, uniform_voxel,
-                                       output / "frame_clouds" if save_frame_clouds else None)
+    xyz, rgb, per_frame = frame_clouds(
+        frames,
+        observations,
+        workspace,
+        mask_rows,
+        uniform_voxel,
+        output / "frame_clouds" if save_frame_clouds else None,
+    )
     voxels = sorted({reference_voxel, uniform_voxel, *sweep})
     maps = {map_name(v): uniform_map(xyz, rgb, v, map_name(v)) for v in voxels}
     baseline, reference = map_name(uniform_voxel), map_name(reference_voxel)
@@ -131,15 +161,26 @@ def run(frames_run, output, workspace, mask_rows, uniform_voxel=0.005, reference
         name = map_name(v)
         m = maps[name]
         s = summary[name]
-        rows.append(dict(map=name, voxel_mm=v * 1000, role="baseline" if name == baseline else
-                         "reference" if name == reference else "sweep", points=len(m), bytes=m.nbytes,
-                         compression_vs_raw=len(xyz) / len(m) if len(m) else None,
-                         heldout_coverage=s["roi_coverage"], heldout_mae_mm=s["roi_mae_mm"],
-                         heldout_median_ae_mm=s["roi_median_ae_mm"], heldout_rmse_mm=s["roi_rmse_mm"],
-                         heldout_within_10mm=s["roi_within_10mm"], heldout_far_fraction=s["roi_far_fraction"],
-                         common_mae_mm=s["common_mae_mm"], accepted_views=s["accepted_frames"],
-                         **{f"reference_to_map_{k}": val for k, val in distance_stats(ref.xyz, m.xyz).items()},
-                         **{f"map_to_reference_{k}": val for k, val in distance_stats(m.xyz, ref.xyz).items()}))
+        rows.append(
+            dict(
+                map=name,
+                voxel_mm=v * 1000,
+                role="baseline" if name == baseline else "reference" if name == reference else "sweep",
+                points=len(m),
+                bytes=m.nbytes,
+                compression_vs_raw=len(xyz) / len(m) if len(m) else None,
+                heldout_coverage=s["roi_coverage"],
+                heldout_mae_mm=s["roi_mae_mm"],
+                heldout_median_ae_mm=s["roi_median_ae_mm"],
+                heldout_rmse_mm=s["roi_rmse_mm"],
+                heldout_within_10mm=s["roi_within_10mm"],
+                heldout_far_fraction=s["roi_far_fraction"],
+                common_mae_mm=s["common_mae_mm"],
+                accepted_views=s["accepted_frames"],
+                **{f"reference_to_map_{k}": val for k, val in distance_stats(ref.xyz, m.xyz).items()},
+                **{f"map_to_reference_{k}": val for k, val in distance_stats(m.xyz, ref.xyz).items()},
+            )
+        )
     write_ply(output / "clouds" / f"{baseline}.ply", maps[baseline])
     write_ply(output / "clouds" / f"{reference}.ply", ref)
     save_csv(output / "per_frame.csv", per_frame)
@@ -147,21 +188,45 @@ def run(frames_run, output, workspace, mask_rows, uniform_voxel=0.005, reference
     save_csv(output / "per_view.csv", per_view)
     _growth_figure(output / "figures" / "growth.png", per_frame, uniform_voxel)
     _maps_figure(output / "figures" / "maps.png", {k: maps[k] for k in (baseline, reference)}, workspace)
-    depths = np.concatenate([v.depth[v.valid] for v in views]) if views else np.array([.2, 1.0])
-    figures.comparison(output / "figures" / "heldout_reprojection.png", {k: maps[k] for k in (baseline, reference)},
-                       {}, example, workspace, tuple(np.percentile(depths, [2, 98])))
+    depths = np.concatenate([v.depth[v.valid] for v in views]) if views else np.array([0.2, 1.0])
+    figures.comparison(
+        output / "figures" / "heldout_reprojection.png",
+        {k: maps[k] for k in (baseline, reference)},
+        {},
+        example,
+        workspace,
+        tuple(np.percentile(depths, [2, 98])),
+    )
     fused = [r for r in per_frame if r["split"] == "fusion"]
     results = dict(
-        frames_run=str(frames_run), status="completed",
-        frames=dict(fusion=frames.fusion, held_out=frames.held_out, observations=len(observations),
-                    resolution=[per_frame[0]["width"], per_frame[0]["height"]],
-                    median_valid_fraction=float(np.median([r["valid_fraction"] for r in per_frame])),
-                    camera_travel_m=max(r["camera_travel_m"] for r in per_frame)),
-        raw=dict(points=len(xyz), bytes=len(xyz) * POINT_BYTES,
-                 mean_points_per_frame=float(np.mean([r["masked_points"] for r in fused]))),
-        baseline=baseline, reference=reference, maps=rows,
-        evaluation=dict(views=len(views), pixel_stride=pixel_stride, splat_px=splat_px, min_pixels=min_pixels,
-                        region="whole masked workspace", workspace_m=workspace, mask_rows=mask_rows))
+        frames_run=str(frames_run),
+        status="completed",
+        frames=dict(
+            fusion=frames.fusion,
+            held_out=frames.held_out,
+            observations=len(observations),
+            resolution=[per_frame[0]["width"], per_frame[0]["height"]],
+            median_valid_fraction=float(np.median([r["valid_fraction"] for r in per_frame])),
+            camera_travel_m=max(r["camera_travel_m"] for r in per_frame),
+        ),
+        raw=dict(
+            points=len(xyz),
+            bytes=len(xyz) * POINT_BYTES,
+            mean_points_per_frame=float(np.mean([r["masked_points"] for r in fused])),
+        ),
+        baseline=baseline,
+        reference=reference,
+        maps=rows,
+        evaluation=dict(
+            views=len(views),
+            pixel_stride=pixel_stride,
+            splat_px=splat_px,
+            min_pixels=min_pixels,
+            region="whole masked workspace",
+            workspace_m=workspace,
+            mask_rows=mask_rows,
+        ),
+    )
     save_json(output / "results.json", results)
     return results
 
@@ -170,16 +235,24 @@ def baseline_row(results):
     """Flat summary of the uniform baseline vs the dense reference for cohort tables."""
     by_role = {row["role"]: row for row in results["maps"] if row["role"] in ("baseline", "reference")}
     b, r = by_role["baseline"], by_role["reference"]
-    return dict(fusion_frames=len(results["frames"]["fusion"]), held_out_frames=len(results["frames"]["held_out"]),
-                camera_travel_m=results["frames"]["camera_travel_m"],
-                median_valid_fraction=results["frames"]["median_valid_fraction"],
-                raw_points=results["raw"]["points"], raw_mib=results["raw"]["bytes"] / 2**20,
-                uniform_points=b["points"], uniform_mib=b["bytes"] / 2**20,
-                reference_points=r["points"], reference_mib=r["bytes"] / 2**20,
-                uniform_coverage=b["heldout_coverage"], uniform_mae_mm=b["heldout_mae_mm"],
-                reference_coverage=r["heldout_coverage"], reference_mae_mm=r["heldout_mae_mm"],
-                uniform_common_mae_mm=b["common_mae_mm"], reference_common_mae_mm=r["common_mae_mm"],
-                reference_to_uniform_median_mm=b["reference_to_map_median_mm"],
-                reference_to_uniform_p95_mm=b["reference_to_map_p95_mm"],
-                reference_within_2mm_of_uniform=b["reference_to_map_within_2mm"])
-
+    return dict(
+        fusion_frames=len(results["frames"]["fusion"]),
+        held_out_frames=len(results["frames"]["held_out"]),
+        camera_travel_m=results["frames"]["camera_travel_m"],
+        median_valid_fraction=results["frames"]["median_valid_fraction"],
+        raw_points=results["raw"]["points"],
+        raw_mib=results["raw"]["bytes"] / 2**20,
+        uniform_points=b["points"],
+        uniform_mib=b["bytes"] / 2**20,
+        reference_points=r["points"],
+        reference_mib=r["bytes"] / 2**20,
+        uniform_coverage=b["heldout_coverage"],
+        uniform_mae_mm=b["heldout_mae_mm"],
+        reference_coverage=r["heldout_coverage"],
+        reference_mae_mm=r["heldout_mae_mm"],
+        uniform_common_mae_mm=b["common_mae_mm"],
+        reference_common_mae_mm=r["common_mae_mm"],
+        reference_to_uniform_median_mm=b["reference_to_map_median_mm"],
+        reference_to_uniform_p95_mm=b["reference_to_map_p95_mm"],
+        reference_within_2mm_of_uniform=b["reference_to_map_within_2mm"],
+    )

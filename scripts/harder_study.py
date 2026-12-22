@@ -50,8 +50,17 @@ from scenario_smoke import FAMILIES, backproject, load_config, voxel_down  # noq
 
 MAPS = ("uniform", "contact", "shifted_contact", "approach", "reference")
 # --roi-variants: more ways to place the same-budget ROI (12/22 follow-up), all checked with rule R2 only
-VARIANT_MAPS = ("uniform", "contact", "contact_k3", "contact_k30", "fingertip", "approach", "uncertain",
-                "shifted_contact", "reference")
+VARIANT_MAPS = (
+    "uniform",
+    "contact",
+    "contact_k3",
+    "contact_k30",
+    "fingertip",
+    "approach",
+    "uncertain",
+    "shifted_contact",
+    "reference",
+)
 RULES = ("R0", "R1", "R2")
 PORT = 47021
 
@@ -123,8 +132,9 @@ def run_scene(job):
     began = time.time()
     st = cfg["study"]
     rule, fam = st["rules"], cfg["families"][family]
-    rng = np.random.default_rng([cfg["seed"], 7, FAMILIES.index(family), int(opts["pick_place"]),
-                                 int(opts["dynamic"]), index])
+    rng = np.random.default_rng(
+        [cfg["seed"], 7, FAMILIES.index(family), int(opts["pick_place"]), int(opts["dynamic"]), index]
+    )
     cfg = dict(cfg, _pick_place=opts["pick_place"])
     scene, info = Y.sample(rng, family, cfg, cfg["menagerie"])
     tgt = scene.target.name
@@ -138,8 +148,10 @@ def run_scene(job):
         overview(scene, centre, Path(opts["output"]) / "scenes" / f"{sid}_overview.png")
 
     # 2. observe
-    stereo = OpenCVStereo(StereoCalibration(scene.k, scene.k, cfg["camera"]["baseline_m"],
-                                            tuple(cfg["camera"]["size"]), np.eye(4), {}), opts["stereo"])
+    stereo = OpenCVStereo(
+        StereoCalibration(scene.k, scene.k, cfg["camera"]["baseline_m"], tuple(cfg["camera"]["size"]), np.eye(4), {}),
+        opts["stereo"],
+    )
     event = int(round(cfg["dynamic"]["event_fraction"] * len(poses))) if opts["dynamic"] else None
     frames = {c: [] for c in ("ideal", "stereo")}
     wrist = []
@@ -188,9 +200,19 @@ def run_scene(job):
     if opts["dynamic"]:
         frames_of = dict(stale=list(range(len(poses))), update=list(range(event, len(poses))))
         conditions = [(f"{c}_{policy}", frames_of[policy]) for c in st["conditions"] for policy in ("stale", "update")]
-    scene_row = dict(scene=sid, family=family, index=index, target=info["target"], objects=len(info["objects"]),
-                     object_names=";".join(info["objects"]), pick_place=opts["pick_place"], dynamic=opts["dynamic"],
-                     truth_points=len(truth), unseen_max=rule["unseen_max"], entry_m=travel)
+    scene_row = dict(
+        scene=sid,
+        family=family,
+        index=index,
+        target=info["target"],
+        objects=len(info["objects"]),
+        object_names=";".join(info["objects"]),
+        pick_place=opts["pick_place"],
+        dynamic=opts["dynamic"],
+        truth_points=len(truth),
+        unseen_max=rule["unseen_max"],
+        entry_m=travel,
+    )
     rows, executed = [], {}
     for condition, used in conditions:
         depth_kind = condition.split("_")[0]
@@ -216,8 +238,19 @@ def run_scene(job):
             scene_row[f"{condition}_status"] = "target barely observed"
             for planner in (*(VARIANT_MAPS if opts.get("roi_variants") else MAPS), "truth", "top"):
                 for r in RULES:
-                    rows.append(dict(scene=sid, family=family, condition=condition, planner=planner, rule=r,
-                                     abstain=True, lifted=False, clean=False, observed=False))
+                    rows.append(
+                        dict(
+                            scene=sid,
+                            family=family,
+                            condition=condition,
+                            planner=planner,
+                            rule=r,
+                            abstain=True,
+                            lifted=False,
+                            clean=False,
+                            observed=False,
+                        )
+                    )
             continue
         c = st["candidates"]
         try:
@@ -230,22 +263,49 @@ def run_scene(job):
             scene_row[f"{condition}_status"] = "target barely observed"
             for planner in (*(VARIANT_MAPS if opts.get("roi_variants") else MAPS), "truth", "top"):
                 for r in RULES:
-                    rows.append(dict(scene=sid, family=family, condition=condition, planner=planner, rule=r,
-                                     abstain=True, lifted=False, clean=False, observed=False))
+                    rows.append(
+                        dict(
+                            scene=sid,
+                            family=family,
+                            condition=condition,
+                            planner=planner,
+                            rule=r,
+                            abstain=True,
+                            lifted=False,
+                            clean=False,
+                            observed=False,
+                        )
+                    )
             continue
         cone = angle_deg(out["poses"][:, :3, 2], direction) <= fam["cone_deg"]
         order = np.flatnonzero(cone)  # already sorted by confidence
         if c["keep"] > 0:
             order = order[: c["keep"]]
         cands, conf = out["poses"][order], out["conf"][order]
-        scene_row.update({f"{condition}_generated": len(out["poses"]), f"{condition}_in_cone": int(cone.sum()),
-                          f"{condition}_candidates": len(cands)})
+        scene_row.update(
+            {
+                f"{condition}_generated": len(out["poses"]),
+                f"{condition}_in_cone": int(cone.sum()),
+                f"{condition}_candidates": len(cands),
+            }
+        )
         if not len(cands):
             scene_row[f"{condition}_status"] = "no candidate in the approach cone"
             for planner in (*(VARIANT_MAPS if opts.get("roi_variants") else MAPS), "truth", "top"):
                 for r in RULES:
-                    rows.append(dict(scene=sid, family=family, condition=condition, planner=planner, rule=r,
-                                     abstain=True, lifted=False, clean=False, observed=True))
+                    rows.append(
+                        dict(
+                            scene=sid,
+                            family=family,
+                            condition=condition,
+                            planner=planner,
+                            rule=r,
+                            abstain=True,
+                            lifted=False,
+                            clean=False,
+                            observed=True,
+                        )
+                    )
             continue
         # --deep: every candidate also pushed 1, 2, 3 cm further along its approach (study.deep_m); allp holds
         # depth-major variants (index = variant · K + candidate), the first K are the candidates themselves
@@ -256,18 +316,23 @@ def run_scene(job):
             gt_other = gpu.swept_clearance(body.parts, allp, truth[t_other], travel, reach)
             gt_support = gpu.swept_clearance(body.parts, allp, truth[t_support], travel, reach)
             far = cfg["camera"]["max_depth_m"]
-            depth_views = [(np.where(frames["background"][v.observation], far, v.depth), la, v.k, v.pose)
-                           for v, la in zip(views, labs, strict=True)]
+            depth_views = [
+                (np.where(frames["background"][v.observation], far, v.depth), la, v.k, v.pose)
+                for v, la in zip(views, labs, strict=True)
+            ]
             unknown = gpu.swept_unknown(allp, lattice, depth_views, rule["near_m"])
             # ablation: the 100 most confident of all 1050, without the approach cone
             plain = out["poses"][:100]
             p_other = gpu.swept_clearance(body.parts, plain, truth[t_other], travel, reach)
             p_sup = gpu.swept_clearance(body.parts, plain, truth[t_support], travel, reach)
-        scene_row[f"{condition}_nocone_truth_R1"] = int(((p_other >= rule["margin_m"])
-                                                         & (p_sup >= -rule["support_allow_m"])).sum())
+        scene_row[f"{condition}_nocone_truth_R1"] = int(
+            ((p_other >= rule["margin_m"]) & (p_sup >= -rule["support_allow_m"])).sum()
+        )
         scene_row[f"{condition}_nocone_n"] = len(plain)
-        truth_ok = dict(R0=np.minimum(gt_other, gt_support) >= rule["margin_m"],
-                        R1=(gt_other >= rule["margin_m"]) & (gt_support >= -rule["support_allow_m"]))
+        truth_ok = dict(
+            R0=np.minimum(gt_other, gt_support) >= rule["margin_m"],
+            R1=(gt_other >= rule["margin_m"]) & (gt_support >= -rule["support_allow_m"]),
+        )
         truth_ok["R2"] = truth_ok["R1"]
         unseen = unknown.sum(axis=1) / len(lattice)  # share of the swept volume no view has seen
         observed_ok = unseen <= rule["unseen_max"]
@@ -291,13 +356,18 @@ def run_scene(job):
         half = pad_half + st["rois"]["contact_margin_m"]
         grow = st["rois"]["approach_margin_m"]
         lead = cands[top[0]]
-        lateral = horizontal_lateral(lead[:3, :3] @ pinch + lead[:3, 3] - lead[:3, 2] * travel,
-                                     lead[:3, :3] @ pinch + lead[:3, 3], lead[:3, 0])
-        rois = dict(contact=PoseBoxes(cands[top], pinch - half, pinch + half),
-                    shifted_contact=PoseBoxes(shift_poses(cands[top], st["rois"]["shift_m"] * lateral),
-                                              pinch - half, pinch + half),
-                    approach=PoseBoxes(cands[top[: st["rois"]["approach_k"]]],
-                                       body.lo - [grow, grow, travel + grow], body.hi + grow))
+        lateral = horizontal_lateral(
+            lead[:3, :3] @ pinch + lead[:3, 3] - lead[:3, 2] * travel, lead[:3, :3] @ pinch + lead[:3, 3], lead[:3, 0]
+        )
+        rois = dict(
+            contact=PoseBoxes(cands[top], pinch - half, pinch + half),
+            shifted_contact=PoseBoxes(
+                shift_poses(cands[top], st["rois"]["shift_m"] * lateral), pinch - half, pinch + half
+            ),
+            approach=PoseBoxes(
+                cands[top[: st["rois"]["approach_k"]]], body.lo - [grow, grow, travel + grow], body.hi + grow
+            ),
+        )
         if opts.get("roi_variants"):
             ro = st["rois"]
             for k in ro["top_k_variants"]:
@@ -305,13 +375,16 @@ def run_scene(job):
             # fingertip: last 1.2 cm of the pads to 1.5 cm beyond the tips (where pads meet supports / neighbours)
             tip_z = pinch[2] + pad_half[2]
             m = ro["tip_margin_m"]
-            rois["fingertip"] = PoseBoxes(cands[top],
-                                          np.array([-pad_half[0] - m, -pad_half[1] - 0.011 - m, tip_z - 0.012 - m]),
-                                          np.array([pad_half[0] + m, pad_half[1] + 0.011 + m, tip_z + 0.015 + m]))
+            rois["fingertip"] = PoseBoxes(
+                cands[top],
+                np.array([-pad_half[0] - m, -pad_half[1] - 0.011 - m, tip_z - 0.012 - m]),
+                np.array([pad_half[0] + m, pad_half[1] + 0.011 + m, tip_z + 0.015 + m]),
+            )
             # uncertain: candidates whose uniform-map verdict sits within one voxel of the threshold, by confidence
             band = ro["uncertain_band_m"]
-            unsure = ((np.abs(c_other[:K] - rule["margin_m"]) < band)
-                      | (np.abs(c_sup[:K] + rule["support_allow_m"]) < band)) & observed_ok[:K]
+            unsure = (
+                (np.abs(c_other[:K] - rule["margin_m"]) < band) | (np.abs(c_sup[:K] + rule["support_allow_m"]) < band)
+            ) & observed_ok[:K]
             pick = np.flatnonzero(unsure)[: st["rois"]["top_k"]]
             scene_row[f"{condition}_uncertain_n"] = int(unsure.sum())
             rois["uncertain"] = PoseBoxes(cands[pick if len(pick) else top], pinch - half, pinch + half)
@@ -319,20 +392,32 @@ def run_scene(job):
         with gpu.slot():
             insides = {n: gpu.pose_boxes_contains(rois[n], xyz) for n in rois}
             counter = gpu.VoxelCounter(xyz)
-            inner, solutions, _ = choose_voxels(xyz, insides, target_n, budget["inner_voxel_candidates_m"],
-                                                budget["max_outer_voxel_m"], budget["tolerance"], counter=counter)
+            inner, solutions, _ = choose_voxels(
+                xyz,
+                insides,
+                target_n,
+                budget["inner_voxel_candidates_m"],
+                budget["max_outer_voxel_m"],
+                budget["tolerance"],
+                counter=counter,
+            )
             del counter
         rgb0 = np.zeros_like(xyz, dtype=np.uint8)
         for n in rois:
             sol = solutions[n]
             maps[n] = adaptive_map(xyz, rgb0, insides[n], sol["inner_voxel_m"], sol["outer_voxel_m"], n)
         maps["reference"] = uniform_map(xyz, rgb0, budget["reference_voxel_m"])
-        scene_row.update({f"{condition}_budget": target_n, f"{condition}_inner_mm": inner * 1000,
-                          f"{condition}_unknown_blocked": int((~observed_ok).sum()),
-                          **{f"{condition}_{n}_points": len(maps[n]) for n in maps},
-                          **{f"{condition}_{n}_outer_mm": solutions[n]["outer_voxel_m"] * 1000 for n in rois},
-                          **{f"{condition}_{n}_feasible_budget": bool(solutions[n]["feasible"]) for n in rois},
-                          **{f"{condition}_truth_{r}": int(truth_ok[r].sum()) for r in ("R0", "R1")}})
+        scene_row.update(
+            {
+                f"{condition}_budget": target_n,
+                f"{condition}_inner_mm": inner * 1000,
+                f"{condition}_unknown_blocked": int((~observed_ok).sum()),
+                **{f"{condition}_{n}_points": len(maps[n]) for n in maps},
+                **{f"{condition}_{n}_outer_mm": solutions[n]["outer_voxel_m"] * 1000 for n in rois},
+                **{f"{condition}_{n}_feasible_budget": bool(solutions[n]["feasible"]) for n in rois},
+                **{f"{condition}_truth_{r}": int(truth_ok[r].sum()) for r in ("R0", "R1")},
+            }
+        )
 
         def run(choice):
             key = (condition, int(choice))
@@ -360,46 +445,85 @@ def run_scene(job):
             else:
                 ok = ok[:K]
                 choice = int(np.flatnonzero(ok)[0]) if ok.any() else None
-            row = dict(scene=sid, family=family, condition=condition, planner=planner, rule=r, observed=True,
-                       abstain=choice is None, feasible=int(ok[:K].sum()), choice=choice,
-                       depth_mm=None if choice is None else depths[choice // K] * 1000, **extra)
+            row = dict(
+                scene=sid,
+                family=family,
+                condition=condition,
+                planner=planner,
+                rule=r,
+                observed=True,
+                abstain=choice is None,
+                feasible=int(ok[:K].sum()),
+                choice=choice,
+                depth_mm=None if choice is None else depths[choice // K] * 1000,
+                **extra,
+            )
             if choice is None:
                 row.update(lifted=False, clean=False)
             else:
                 res = run(choice)
                 hits = [h for h in res["approach_contacts"] if h != tgt and h not in support]
-                row.update(lifted=res["lifted"], approach_hit=bool(hits), hits=";".join(hits),
-                           clean=bool(res["lifted"] and not hits), placed=res.get("placed"),
-                           chosen_true_ok=bool(truth_ok.get(r, truth_ok["R1"])[choice]),
-                           chosen_true_clearance_mm=float(gt_other[choice] * 1000),
-                           chosen_true_support_mm=float(gt_support[choice] * 1000),
-                           chosen_conf=float(conf[choice % K]), chosen_unseen=float(unseen[choice]))
+                row.update(
+                    lifted=res["lifted"],
+                    approach_hit=bool(hits),
+                    hits=";".join(hits),
+                    clean=bool(res["lifted"] and not hits),
+                    placed=res.get("placed"),
+                    chosen_true_ok=bool(truth_ok.get(r, truth_ok["R1"])[choice]),
+                    chosen_true_clearance_mm=float(gt_other[choice] * 1000),
+                    chosen_true_support_mm=float(gt_support[choice] * 1000),
+                    chosen_conf=float(conf[choice % K]),
+                    chosen_unseen=float(unseen[choice]),
+                )
             rows.append(row)
 
         verdict_dump = {}
         for name, mp in maps.items():
             ok, other, sup = verdicts(mp.xyz, label_of(mp))
             verdict_dump |= {f"{name}_other": other, f"{name}_support": sup}
-            for r in (("R2",) if opts.get("roi_variants") else RULES):
+            for r in ("R2",) if opts.get("roi_variants") else RULES:
                 t, o = truth_ok[r][:K], ok[r][:K]
-                record(name, r, ok[r], dict(false_free=float(np.mean(o & ~t)), false_blocked=float(np.mean(~o & t)),
-                                            agree=float(np.mean(o == t)),
-                                            clearance_err_mm=float(np.median(np.abs(np.minimum(other[:K], reach)
-                                                                                    - np.minimum(gt_other[:K], reach)))
-                                                                    * 1000)))
+                record(
+                    name,
+                    r,
+                    ok[r],
+                    dict(
+                        false_free=float(np.mean(o & ~t)),
+                        false_blocked=float(np.mean(~o & t)),
+                        agree=float(np.mean(o == t)),
+                        clearance_err_mm=float(
+                            np.median(np.abs(np.minimum(other[:K], reach) - np.minimum(gt_other[:K], reach))) * 1000
+                        ),
+                    ),
+                )
                 if len(depths) > 1 and r in ("R1", "R2"):
                     t, o = truth_ok[r][K:], ok[r][K:]
-                    record(f"{name}+deep", r, ok[r], dict(false_free=float(np.mean(o & ~t)),
-                                                          false_blocked=float(np.mean(~o & t))), deep=True)
+                    record(
+                        f"{name}+deep",
+                        r,
+                        ok[r],
+                        dict(false_free=float(np.mean(o & ~t)), false_blocked=float(np.mean(~o & t))),
+                        deep=True,
+                    )
         for r in ("R0", "R1"):
             record("truth", r, truth_ok[r], {})
             if len(depths) > 1 and r == "R1":
                 record("truth+deep", r, truth_ok[r], {}, deep=True)
         record("top", "none", np.ones(len(allp), dtype=bool), {})
         if opts.get("save_candidates"):
-            np.savez_compressed(Path(opts["output"]) / "scenes" / f"{sid}_{condition}.npz", cands=allp, conf=conf,
-                                gt_other=gt_other, gt_support=gt_support, unknown=unknown, lattice=len(lattice),
-                                target_cloud=target_cloud, top=top, obs_dir=rotation[:, 2], **verdict_dump)
+            np.savez_compressed(
+                Path(opts["output"]) / "scenes" / f"{sid}_{condition}.npz",
+                cands=allp,
+                conf=conf,
+                gt_other=gt_other,
+                gt_support=gt_support,
+                unknown=unknown,
+                lattice=len(lattice),
+                target_cloud=target_cloud,
+                top=top,
+                obs_dir=rotation[:, 2],
+                **verdict_dump,
+            )
     scene_row.update(executions=len(executed), seconds=round(time.time() - began, 1))
     scene.close()
     return scene_row, rows
@@ -416,8 +540,12 @@ def safe(job):
                 torch.cuda.empty_cache()
                 time.sleep(10 * (attempt + 1))
                 continue
-            return dict(scene=f"{job['family']}{job['tag']}_{job['index']:03d}", family=job["family"],
-                        error=repr(exc), trace=traceback.format_exc()), []
+            return dict(
+                scene=f"{job['family']}{job['tag']}_{job['index']:03d}",
+                family=job["family"],
+                error=repr(exc),
+                trace=traceback.format_exc(),
+            ), []
 
 
 def mean(values):
@@ -432,13 +560,19 @@ def summarize(scenes, rows, path):
     for r in rows:
         groups.setdefault(r["condition"], {}).setdefault((r["family"], r["planner"], r["rule"]), []).append(r)
     for cond, by in groups.items():
-        lines += [f"## {cond}", "", "| family | planner | rule | n | abstain | lifted | clean | approach hit | "
-                  "false free | false blocked |", "|" + " --- |" * 10]
+        lines += [
+            f"## {cond}",
+            "",
+            "| family | planner | rule | n | abstain | lifted | clean | approach hit | false free | false blocked |",
+            "|" + " --- |" * 10,
+        ]
         for (fam, planner, r), g in sorted(by.items()):
             f = lambda k: mean(x.get(k) for x in g)  # noqa: E731
-            lines.append(f"| {fam} | {planner} | {r} | {len(g)} | {f('abstain'):.2f} | {f('lifted'):.2f} | "
-                         f"{f('clean'):.2f} | {f('approach_hit'):.2f} | {f('false_free'):.3f} | "
-                         f"{f('false_blocked'):.3f} |")
+            lines.append(
+                f"| {fam} | {planner} | {r} | {len(g)} | {f('abstain'):.2f} | {f('lifted'):.2f} | "
+                f"{f('clean'):.2f} | {f('approach_hit'):.2f} | {f('false_free'):.3f} | "
+                f"{f('false_blocked'):.3f} |"
+            )
         lines.append("")
     path.write_text("\n".join(lines))
 
@@ -457,10 +591,15 @@ def main():
     parser.add_argument("--no-candidates", action="store_true", help="do not keep per-candidate arrays")
     parser.add_argument("--num-grasps", type=int, help="override study.candidates.num_grasps (GraspGenX samples)")
     parser.add_argument("--keep", type=int, help="override study.candidates.keep (-1: every candidate in the cone)")
-    parser.add_argument("--deep", action="store_true", help="add '<map>+deep' planners: push the chosen candidate "
-                        "as far along its approach (study.deep_m) as the map still allows")
-    parser.add_argument("--roi-variants", action="store_true", help="compare more ROI placements "
-                        "(VARIANT_MAPS), rule R2 only")
+    parser.add_argument(
+        "--deep",
+        action="store_true",
+        help="add '<map>+deep' planners: push the chosen candidate "
+        "as far along its approach (study.deep_m) as the map still allows",
+    )
+    parser.add_argument(
+        "--roi-variants", action="store_true", help="compare more ROI placements (VARIANT_MAPS), rule R2 only"
+    )
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     cfg = load_config(args.config)
@@ -472,12 +611,22 @@ def main():
     output = args.output or ROOT / st["output"] / (tag.strip("_") or "base")
     (output / "scenes").mkdir(parents=True, exist_ok=True)
     baseline = yaml.safe_load((ROOT / "configs" / "baseline_scenario_a.yaml").read_text())
-    opts = dict(pick_place=args.pick_place, dynamic=args.dynamic, output=str(output), port=PORT,
-                stereo=baseline["stereo"], save_candidates=not args.no_candidates, deep=args.deep,
-                roi_variants=args.roi_variants)
+    opts = dict(
+        pick_place=args.pick_place,
+        dynamic=args.dynamic,
+        output=str(output),
+        port=PORT,
+        stereo=baseline["stereo"],
+        save_candidates=not args.no_candidates,
+        deep=args.deep,
+        roi_variants=args.roi_variants,
+    )
     families = FAMILIES if args.family == "all" else (args.family,)
-    jobs = [dict(family=f, index=i, cfg=cfg, opts=opts, tag=tag, overview=i - args.start < args.overviews)
-            for i in range(args.start, args.start + args.scenes) for f in families]
+    jobs = [
+        dict(family=f, index=i, cfg=cfg, opts=opts, tag=tag, overview=i - args.start < args.overviews)
+        for i in range(args.start, args.start + args.scenes)
+        for f in families
+    ]
     done = {p.stem for p in (output / "scenes").glob("*.json") if "error" not in json.loads(p.read_text())["scene"]}
     jobs = [j for j in jobs if f"{j['family']}{tag}_{j['index']:03d}" not in done]
     print(f"{len(jobs)} scenes to run ({len(done)} done) → {output}", flush=True)
@@ -489,17 +638,30 @@ def main():
     ctx = multiprocessing.get_context("spawn")
     slots = ctx.Semaphore(args.gpu_slots)
     began = time.time()
-    with graspgenx.Server(PORT, python=g["python"], device="cuda", gripper=g["gripper"], planner=g["planner"],
-                          num_grasps=st["candidates"]["num_grasps"], topk=-1, log=output / "graspgenx.log"):
-        with ProcessPoolExecutor(args.jobs, mp_context=ctx, initializer=setup_worker,
-                                 initargs=(cfg["render"]["gl"], slots)) as pool:
+    with graspgenx.Server(
+        PORT,
+        python=g["python"],
+        device="cuda",
+        gripper=g["gripper"],
+        planner=g["planner"],
+        num_grasps=st["candidates"]["num_grasps"],
+        topk=-1,
+        log=output / "graspgenx.log",
+    ):
+        with ProcessPoolExecutor(
+            args.jobs, mp_context=ctx, initializer=setup_worker, initargs=(cfg["render"]["gl"], slots)
+        ) as pool:
             futures = [pool.submit(safe, j) for j in jobs]
             for n, fut in enumerate(as_completed(futures), 1):
                 scene_row, rows = fut.result()
                 (output / "scenes" / f"{scene_row['scene']}.json").write_text(
-                    json.dumps(dict(scene=scene_row, rows=rows), default=float))
-                print(f"[{n}/{len(jobs)} {time.time() - began:.0f}s] {scene_row['scene']} "
-                      f"{scene_row.get('error') or scene_row.get('seconds')}", flush=True)
+                    json.dumps(dict(scene=scene_row, rows=rows), default=float)
+                )
+                print(
+                    f"[{n}/{len(jobs)} {time.time() - began:.0f}s] {scene_row['scene']} "
+                    f"{scene_row.get('error') or scene_row.get('seconds')}",
+                    flush=True,
+                )
     collect(output)
 
 

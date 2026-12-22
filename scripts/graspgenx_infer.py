@@ -42,8 +42,13 @@ def load(gripper, num_grasps, obb_yaws, z_offsets_cm):
 
     root = get_checkpoints_version_dir()
     cfg = load_model_cfg(str(root / "gen"), str(root / "dis"), None, None)
-    return GraspGenXSampler(cfg, gripper, assets_dir=str(REPO / "assets"), diffusion_grasps=num_grasps,
-                            obb_grasps=obb_yaws * len(z_offsets_cm))
+    return GraspGenXSampler(
+        cfg,
+        gripper,
+        assets_dir=str(REPO / "assets"),
+        diffusion_grasps=num_grasps,
+        obb_grasps=obb_yaws * len(z_offsets_cm),
+    )
 
 
 def infer(sampler, clouds, args, num_grasps, topk, seed):
@@ -58,8 +63,15 @@ def infer(sampler, clouds, args, num_grasps, topk, seed):
         t0 = time.perf_counter()
         with torch.inference_mode():
             grasps, conf, tags, _ = run_planner_on_object(
-                points, sampler, planner=args.planner, grasp_threshold=args.threshold, num_grasps=num_grasps,
-                topk_num_grasps=topk, moe_num_yaws=args.obb_yaws, moe_z_offsets_cm=z_offsets)
+                points,
+                sampler,
+                planner=args.planner,
+                grasp_threshold=args.threshold,
+                num_grasps=num_grasps,
+                topk_num_grasps=topk,
+                moe_num_yaws=args.obb_yaws,
+                moe_z_offsets_cm=z_offsets,
+            )
         seconds = time.perf_counter() - t0
         grasps = grasps.cpu().numpy() if torch.is_tensor(grasps) else np.asarray(grasps)
         conf = conf.cpu().numpy() if torch.is_tensor(conf) else np.asarray(conf)
@@ -92,8 +104,14 @@ def serve(sampler, args):
                 clouds = {n: request[n] for n in request.files if not n.startswith("_")}
                 given = {k: int(request[k]) for k in ("_num_grasps", "_topk", "_seed") if k in request.files}
                 try:
-                    out = infer(sampler, clouds, args, given.get("_num_grasps", args.num_grasps),
-                                given.get("_topk", args.topk), given.get("_seed", args.seed))
+                    out = infer(
+                        sampler,
+                        clouds,
+                        args,
+                        given.get("_num_grasps", args.num_grasps),
+                        given.get("_topk", args.topk),
+                        given.get("_seed", args.seed),
+                    )
                 except Exception as exc:  # report to the client, keep serving
                     out = {"_error": np.array(repr(exc))}
                 if torch.cuda.is_available():

@@ -56,8 +56,13 @@ def convert(name, ycb, out, spacing, threshold, max_hulls, density, force):
     mesh = trimesh.load(src / "textured.obj", force="mesh", process=False)
     geometry = trimesh.Trimesh(mesh.vertices, mesh.faces, process=True)
     coacd.set_log_level("error")
-    parts = coacd.run_coacd(coacd.Mesh(geometry.vertices, geometry.faces), threshold=threshold,
-                            max_convex_hull=max_hulls, preprocess_mode="auto", seed=0)
+    parts = coacd.run_coacd(
+        coacd.Mesh(geometry.vertices, geometry.faces),
+        threshold=threshold,
+        max_convex_hull=max_hulls,
+        preprocess_mode="auto",
+        seed=0,
+    )
     (dst / "collision").mkdir(parents=True, exist_ok=True)
     for old in (dst / "collision").glob("*.obj"):
         old.unlink()
@@ -70,20 +75,30 @@ def convert(name, ycb, out, spacing, threshold, max_hulls, density, force):
         hull.export(dst / "collision" / f"{kept:03d}.obj")
         hull_volume += hull.volume
         kept += 1
-    count = max(1000, int(geometry.area / spacing ** 2))
+    count = max(1000, int(geometry.area / spacing**2))
     surface, _ = trimesh.sample.sample_surface_even(geometry, count, radius=spacing * 0.7, seed=0)
     np.save(dst / "surface.npy", surface.astype(np.float32))
     obb = geometry.bounding_box_oriented
     extents = np.asarray(obb.primitive.extents, dtype=float)
     volume = float(geometry.volume) if geometry.is_watertight else hull_volume
-    info = dict(object=name, visual=str((src / "textured.obj").relative_to(ROOT)),
-                texture=str((src / "texture_map.png").relative_to(ROOT)),
-                extents_m=sorted(extents.round(4).tolist()), obb_transform=obb.primitive.transform.round(6).tolist(),
-                bounds_m=geometry.bounds.round(4).tolist(), centroid_m=geometry.centroid.round(4).tolist(),
-                area_m2=round(float(geometry.area), 6), volume_m3=round(volume, 8),
-                watertight=bool(geometry.is_watertight), hulls=kept, hull_volume_m3=round(hull_volume, 8),
-                mass_kg=round(float(np.clip(volume * density, 0.02, 1.5)), 4), surface_points=len(surface),
-                tags=tags(extents), seconds=round(time.perf_counter() - t0, 1))
+    info = dict(
+        object=name,
+        visual=str((src / "textured.obj").relative_to(ROOT)),
+        texture=str((src / "texture_map.png").relative_to(ROOT)),
+        extents_m=sorted(extents.round(4).tolist()),
+        obb_transform=obb.primitive.transform.round(6).tolist(),
+        bounds_m=geometry.bounds.round(4).tolist(),
+        centroid_m=geometry.centroid.round(4).tolist(),
+        area_m2=round(float(geometry.area), 6),
+        volume_m3=round(volume, 8),
+        watertight=bool(geometry.is_watertight),
+        hulls=kept,
+        hull_volume_m3=round(hull_volume, 8),
+        mass_kg=round(float(np.clip(volume * density, 0.02, 1.5)), 4),
+        surface_points=len(surface),
+        tags=tags(extents),
+        seconds=round(time.perf_counter() - t0, 1),
+    )
     (dst / "asset.json").write_text(json.dumps(info, indent=1))
     return info
 
@@ -104,15 +119,22 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     rows = []
     with ProcessPoolExecutor(args.jobs) as pool:
-        futures = [pool.submit(convert, n, args.ycb, args.out, args.spacing, args.threshold, args.max_hulls,
-                               args.density, args.force) for n in names]
+        futures = [
+            pool.submit(
+                convert, n, args.ycb, args.out, args.spacing, args.threshold, args.max_hulls, args.density, args.force
+            )
+            for n in names
+        ]
         for f in futures:
             row = f.result()
             if row.get("skipped"):
                 row = json.loads((args.out / row["object"] / "asset.json").read_text())
             else:
-                print(f"{row['object']:28s} hulls {row['hulls']:3d}  extents {row['extents_m']}  {row['tags']}  "
-                      f"{row['seconds']} s", flush=True)
+                print(
+                    f"{row['object']:28s} hulls {row['hulls']:3d}  extents {row['extents_m']}  {row['tags']}  "
+                    f"{row['seconds']} s",
+                    flush=True,
+                )
             rows.append(row)
     index = {r["object"]: {k: r[k] for k in ("extents_m", "mass_kg", "hulls", "tags", "watertight")} for r in rows}
     (args.out / "index.json").write_text(json.dumps(index, indent=1))

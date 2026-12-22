@@ -28,8 +28,7 @@ def load(directory, rules):
         truth = (d["gt_other"] >= rules["margin_m"]) & (d["gt_support"] >= -rules["support_allow_m"])
         coarse = (d["uniform_other"] >= rules["margin_m"]) & (d["uniform_support"] >= -rules["support_allow_m"])
         unseen = d["unknown"] / float(d["lattice"])
-        out.append(dict(family=family, condition=path.stem.split("_")[-1], truth=truth, coarse=coarse,
-                        unseen=unseen))
+        out.append(dict(family=family, condition=path.stem.split("_")[-1], truth=truth, coarse=coarse, unseen=unseen))
     return out
 
 
@@ -61,22 +60,37 @@ def main():
     rules = yaml.safe_load(args.config.read_text())["study"]["rules"]
     items = load(args.directory, rules)
     families = sorted({it["family"] for it in items})
-    lines = [f"# R2 unseen-volume threshold · {len(items)} (scene, condition) pairs", "",
-             "τ = 1.01 is R1 (no unseen test). good = choice collision-free in truth (abstain = miss).", "",
-             "| τ | good | abstain | false free | false blocked | " + " | ".join(f"good {f}" for f in families) + " |",
-             "|" + " --- |" * (5 + len(families))]
+    lines = [
+        f"# R2 unseen-volume threshold · {len(items)} (scene, condition) pairs",
+        "",
+        "τ = 1.01 is R1 (no unseen test). good = choice collision-free in truth (abstain = miss).",
+        "",
+        "| τ | good | abstain | false free | false blocked | " + " | ".join(f"good {f}" for f in families) + " |",
+        "|" + " --- |" * (5 + len(families)),
+    ]
     table = {}
     for tau in GRID:
         s = score(items, tau)
         per = [score([it for it in items if it["family"] == f], tau)["good"] for f in families]
         table[tau] = dict(s, per_family=dict(zip(families, per, strict=True)))
-        lines.append(f"| {tau:g} | {s['good']:.3f} | {s['abstain']:.3f} | {s['false_free']:.3f} | "
-                     f"{s['false_blocked']:.3f} | " + " | ".join(f"{p:.3f}" for p in per) + " |")
+        lines.append(
+            f"| {tau:g} | {s['good']:.3f} | {s['abstain']:.3f} | {s['false_free']:.3f} | "
+            f"{s['false_blocked']:.3f} | " + " | ".join(f"{p:.3f}" for p in per) + " |"
+        )
     best = max(GRID, key=lambda t: (round(table[t]["good"], 6), -t))
-    lines += ["", f"Best τ (pooled good, ties → smaller τ): **{best:g}**", "",
-              "Which unseen space matters (good at the best τ when only these kinds count):", ""]
-    for name, kinds in (("out of view", (0,)), ("no depth (fingers, holes)", (1,)), ("behind other", (2,)),
-                        ("all", (0, 1, 2))):
+    lines += [
+        "",
+        f"Best τ (pooled good, ties → smaller τ): **{best:g}**",
+        "",
+        "Which unseen space matters (good at the best τ when only these kinds count):",
+        "",
+    ]
+    for name, kinds in (
+        ("out of view", (0,)),
+        ("no depth (fingers, holes)", (1,)),
+        ("behind other", (2,)),
+        ("all", (0, 1, 2)),
+    ):
         lines.append(f"- {name}: {score(items, best, kinds)['good']:.3f}")
     text = "\n".join(lines) + "\n"
     (args.directory / "calibration.md").write_text(text)

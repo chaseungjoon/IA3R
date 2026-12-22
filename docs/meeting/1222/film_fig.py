@@ -30,16 +30,26 @@ def check(R, row, out):
     """Assert the replay matches the study; returns the approach hits (non-target, non-support) by YCB name."""
     assert bool(out["lifted"]) == bool(row["lifted"]), (row, out)
     ycb = {it.name: it.ycb.split("_", 1)[1].replace("_", " ") for it in R.scene.items}
-    return ", ".join(sorted(ycb.get(h, h.replace("_", " ")) for h in out["approach_contacts"]
-                            if h != R.scene.target.name and h not in R.support))
+    return ", ".join(
+        sorted(
+            ycb.get(h, h.replace("_", " "))
+            for h in out["approach_contacts"]
+            if h != R.scene.target.name and h not in R.support
+        )
+    )
 
 
 def strip(rows, path, width=12.5):
     """rows: [(label, [(caption, image)])] → one figure, one row per execution."""
     n = max(len(r[1]) for r in rows)
     h, w = rows[0][1][0][1].shape[:2]
-    fig, axes = plt.subplots(len(rows), n, figsize=(width, width / n * h / w * len(rows) + 0.35 * len(rows)),
-                             layout="constrained", squeeze=False)
+    fig, axes = plt.subplots(
+        len(rows),
+        n,
+        figsize=(width, width / n * h / w * len(rows) + 0.35 * len(rows)),
+        layout="constrained",
+        squeeze=False,
+    )
     for i, (label, frames) in enumerate(rows):
         for j in range(n):
             ax = axes[i, j]
@@ -74,11 +84,12 @@ def pipeline():
     shots, out = R.film(R.pose(r2["choice"]), cam)
     check(R, r2, out)
     fig, axes = plt.subplots(1, 4, figsize=(13, 2.75), layout="constrained")
-    panels = [(wrist[40:-40, 60:-60], "① observe: 12 wrist frames\n(last frame, target outlined)"),
-              (every, f"② GraspGenX: 100 candidates\n"
-                      f"map check (R2): {ok.sum()} pass (green), {(~ok).sum()} fail (red)"),
-              (chosen, f"③ choose: most confident that passes\n(rank {r2['choice'] + 1} by confidence)"),
-              (shots["lifted"], "④ execute in physics\nlifted")]
+    panels = [
+        (wrist[40:-40, 60:-60], "① observe: 12 wrist frames\n(last frame, target outlined)"),
+        (every, f"② GraspGenX: 100 candidates\nmap check (R2): {ok.sum()} pass (green), {(~ok).sum()} fail (red)"),
+        (chosen, f"③ choose: most confident that passes\n(rank {r2['choice'] + 1} by confidence)"),
+        (shots["lifted"], "④ execute in physics\nlifted"),
+    ]
     for ax, (img, title) in zip(axes, panels, strict=True):
         ax.imshow(img)
         ax.set_title(title, fontsize=10.5)
@@ -98,15 +109,21 @@ def thin():
     first = u["choice"]  # the uniform choice: what each map measured for it (fingertip to table, rule ≥ −5 mm)
     est = {m: R.npz[f"{m}_support"][first] * 1000 for m in ("uniform", "contact")}
     true = R.npz["gt_support"][first] * 1000
-    print(f"thin_136 #{first + 1}: uniform map {est['uniform']:+.1f} mm, contact ROI {est['contact']:+.1f} mm, "
-          f"truth {true:+.1f} mm; contact choice #{c['choice'] + 1} truth {c['chosen_true_support_mm']:+.1f} mm")
+    print(
+        f"thin_136 #{first + 1}: uniform map {est['uniform']:+.1f} mm, contact ROI {est['contact']:+.1f} mm, "
+        f"truth {true:+.1f} mm; contact choice #{c['choice'] + 1} truth {c['chosen_true_support_mm']:+.1f} mm"
+    )
     for label, row in (("uniform", u), ("ROI-adaptive (contact)", c)):
         assert row["depth_mm"] == 0.0
         shots, out = R.film(R.pose(row["choice"]), cam)
         check(R, row, out)
         result = "lifted" if out["lifted"] else "not lifted"
-        rows.append((f"{label}\nchooses #{row['choice'] + 1} → {result}",
-                     [("closed", shots["closed"][20:330]), ("after lift", shots["lifted"][20:330])]))
+        rows.append(
+            (
+                f"{label}\nchooses #{row['choice'] + 1} → {result}",
+                [("closed", shots["closed"][20:330]), ("after lift", shots["lifted"][20:330])],
+            )
+        )
     strip(rows, HERE / "film_thin.png", width=8.5)
     R.scene.close()
 

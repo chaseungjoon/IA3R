@@ -45,8 +45,9 @@ def test_see_through_drops_point_other_views_see_past():
 
     k = np.array([[100.0, 0, 50], [0, 100.0, 50], [0, 0, 1]])
     depth = np.full((100, 100), 1.0, dtype=np.float32)
-    views = [View(o, np.zeros((100, 100, 3), np.uint8), depth, np.ones((100, 100), bool), k, np.eye(4))
-             for o in (10, 20, 30)]
+    views = [
+        View(o, np.zeros((100, 100, 3), np.uint8), depth, np.ones((100, 100), bool), k, np.eye(4)) for o in (10, 20, 30)
+    ]
     xyz = np.array([[0.0, 0.0, 0.5], [0.0, 0.0, 1.0], [0.0, 0.0, 0.5]])
     keep, contradicted, supported = see_through(xyz, np.array([0, 0, 29]), views, None, 0.02, 2, 3)
     assert keep.tolist() == [False, True, False]  # view 30 is within the gap of the third point

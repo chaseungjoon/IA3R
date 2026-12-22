@@ -84,7 +84,7 @@ def swept_clearance(parts, poses, xyz, travel, cap):
     near_hi = hi.max(0).values + cap
     step = _chunk(len(xyz))
     for start in range(0, len(poses), step):
-        local = _local(poses_t[start:start + step], points)
+        local = _local(poses_t[start : start + step], points)
         pose, point = torch.nonzero(((local > near_lo) & (local < near_hi)).all(dim=-1), as_tuple=True)
         if not len(pose):
             continue
@@ -95,7 +95,7 @@ def swept_clearance(parts, poses, xyz, travel, cap):
             d = torch.minimum(d, _box_sdf(near, lo[b] - sweep, hi[b]))
         best = torch.full((min(step, len(poses) - start),), float(cap), dtype=torch.float64, device=DEVICE)
         best.scatter_reduce_(0, pose, d, reduce="amin")
-        out[start:start + len(best)] = best.clamp(max=cap).cpu().numpy()
+        out[start : start + len(best)] = best.clamp(max=cap).cpu().numpy()
     return out
 
 
@@ -107,10 +107,17 @@ def closing(poses, xyz, region_lo, region_hi, pad_lo, pad_hi, gap, tolerance, la
     (largest empty gap along y). With a boolean ``label`` per point, also ``labelled``: every region point is
     labelled (and there is at least one)."""
     n = len(poses)
-    out = dict(points=np.zeros(n, dtype=np.int64), on_pads=np.zeros(n, dtype=bool), single=np.zeros(n, dtype=bool),
-               on_pads_zone=np.zeros(n, dtype=bool),
-               y_min=np.full(n, np.nan), y_max=np.full(n, np.nan), pad_min=np.full(n, np.inf),
-               pad_max=np.full(n, -np.inf), widest=np.zeros(n))
+    out = dict(
+        points=np.zeros(n, dtype=np.int64),
+        on_pads=np.zeros(n, dtype=bool),
+        single=np.zeros(n, dtype=bool),
+        on_pads_zone=np.zeros(n, dtype=bool),
+        y_min=np.full(n, np.nan),
+        y_max=np.full(n, np.nan),
+        pad_min=np.full(n, np.inf),
+        pad_max=np.full(n, -np.inf),
+        widest=np.zeros(n),
+    )
     if label is not None:
         out["labelled"] = np.zeros(n, dtype=bool)
     if not len(xyz) or not n:
@@ -124,7 +131,7 @@ def closing(poses, xyz, region_lo, region_hi, pad_lo, pad_hi, gap, tolerance, la
     step = _chunk(len(xyz))
     for start in range(0, n, step):
         m = min(step, n - start)
-        local = _local(poses_t[start:start + m], points)
+        local = _local(poses_t[start : start + m], points)
         pose, point = torch.nonzero(((local >= region_lo) & (local <= region_hi)).all(dim=-1), as_tuple=True)
         if not len(pose):
             continue
@@ -147,8 +154,9 @@ def closing(poses, xyz, region_lo, region_hi, pad_lo, pad_hi, gap, tolerance, la
         order = order[torch.sort(pose[order], stable=True).indices]
         ys, ps = y[order], pose[order]
         same = ps[1:] == ps[:-1]
-        widest = torch.zeros(m, dtype=f64, device=DEVICE).scatter_reduce_(0, ps[1:][same], (ys[1:] - ys[:-1])[same],
-                                                                            reduce="amax")
+        widest = torch.zeros(m, dtype=f64, device=DEVICE).scatter_reduce_(
+            0, ps[1:][same], (ys[1:] - ys[:-1])[same], reduce="amax"
+        )
         has = k > 0
         window = slice(start, start + m)
         out["points"][window] = k.cpu().numpy()
@@ -180,7 +188,7 @@ class VoxelCounter:
         cells = torch.floor(xyz / voxel).to(torch.int64)
         cells -= cells.min(dim=0).values
         span = cells.max(dim=0).values + 1
-        if float(np.prod(span.cpu().numpy().astype(float))) >= 2 ** 62:
+        if float(np.prod(span.cpu().numpy().astype(float))) >= 2**62:
             raise ValueError("Voxel grid too large to index; check the workspace bounds")
         keys = (cells[:, 0] * span[1] + cells[:, 1]) * span[2] + cells[:, 2]
         return int(torch.unique(keys).numel())
@@ -217,8 +225,7 @@ def see_through(xyz, source, views, rows, margin, min_views, gap):
         contradicted += torch.bincount(voters[known & (observed > z + margin)], minlength=len(points))
         supported += torch.bincount(voters[known & ((observed - z).abs() <= margin)], minlength=len(points))
     keep = ~((contradicted >= min_views) & (contradicted > supported))
-    return (keep.cpu().numpy(), contradicted.to(torch.int16).cpu().numpy(),
-            supported.to(torch.int16).cpu().numpy())
+    return (keep.cpu().numpy(), contradicted.to(torch.int16).cpu().numpy(), supported.to(torch.int16).cpu().numpy())
 
 
 def _matmul3(a, b):
@@ -268,8 +275,9 @@ def swept_unknown(poses, lattice, views, near):
         return np.zeros((0, 3), dtype=np.int64)
     step = max(1, int(2e6 // max(len(lattice), 1)))
     if len(poses) > step:
-        return np.concatenate([swept_unknown(poses[i:i + step], lattice, views, near)
-                               for i in range(0, len(poses), step)])
+        return np.concatenate(
+            [swept_unknown(poses[i : i + step], lattice, views, near) for i in range(0, len(poses), step)]
+        )
     f32 = torch.float32
     local = _t(lattice, f32)
     poses_t = _t(poses, f32)

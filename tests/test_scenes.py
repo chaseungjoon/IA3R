@@ -93,9 +93,12 @@ def test_set_target_switches_what_execute_measures():
         pytest.skip("YCB assets not prepared (bash scripts/setup_assets.sh ycb)")
     if not (Path(cfg["menagerie"]) / "robotiq_2f85" / "2f85.xml").is_file():
         pytest.skip("Menagerie not fetched (bash scripts/setup_assets.sh menagerie)")
-    items = [scenes.Item(f"obj{i}", name, scenes.pose_from(np.eye(3), [0.5, y, 0.05]), i == 0,
-                         scenes.load_asset(cfg["assets"], name))
-             for i, (name, y) in enumerate((("025_mug", -0.15), ("005_tomato_soup_can", 0.15)))]
+    items = [
+        scenes.Item(
+            f"obj{i}", name, scenes.pose_from(np.eye(3), [0.5, y, 0.05]), i == 0, scenes.load_asset(cfg["assets"], name)
+        )
+        for i, (name, y) in enumerate((("025_mug", -0.15), ("005_tomato_soup_can", 0.15)))
+    ]
     scene = scenes.YcbScene(items, [], cfg, cfg["menagerie"])
     first = set(scene.target_geoms)
     scene.set_target("obj1")

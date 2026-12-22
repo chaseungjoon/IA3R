@@ -53,8 +53,13 @@ def validate(config):
         raise ValueError("masks.mask_rows must satisfy 0 <= lo < hi <= 1")
     budget, adaptive = config["budget"], config["adaptive"]
     candidates = adaptive["inner_voxel_candidates_m"]
-    if (budget["reference_voxel_m"] <= 0 or not 0 < budget["tolerance"] < 1 or not candidates
-            or min(candidates) <= 0 or adaptive["max_outer_voxel_m"] < max(candidates)):
+    if (
+        budget["reference_voxel_m"] <= 0
+        or not 0 < budget["tolerance"] < 1
+        or not candidates
+        or min(candidates) <= 0
+        or adaptive["max_outer_voxel_m"] < max(candidates)
+    ):
         raise ValueError("Budget voxel, tolerance or adaptive voxel candidates are invalid")
     if config["roi"].get("manual_box_m") is not None:
         config["roi"]["manual_box_m"] = box(config["roi"]["manual_box_m"], "roi.manual_box_m")

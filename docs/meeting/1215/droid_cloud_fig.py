@@ -23,6 +23,7 @@ EN = False
 def tr(ko, en):
     return en if EN else ko
 
+
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -46,19 +47,22 @@ def build(episode_id):
     r = next(x for x in csv.DictReader((Path(config["eval_regions"]) / "episodes.csv").open()) if x["id"] == episode_id)
     episode = dict(id=episode_id, sweep_start=int(r["sweep_start"]), target_close=int(r["target_close"]))
     run = FrameRun(r["frames_run"])
-    fusion, held_out, _ = spaced_split(sorted(run.fusion + run.held_out), config["split"]["every"],
-                                       config["split"]["gap"])
+    fusion, held_out, _ = spaced_split(
+        sorted(run.fusion + run.held_out), config["split"]["every"], config["split"]["gap"]
+    )
     body = GripperBody(config["gripper_body"])
     view, _ = self_masked(run, body, config["self_filter"])
     check = gpu.see_through if gpu.available() else see_through
-    xyz, rgb, _, _ = fuse(view, run, fusion, workspace, rows, body, config["self_filter"]["grow_m"],
-                          config["free_space"], check)
+    xyz, rgb, _, _ = fuse(
+        view, run, fusion, workspace, rows, body, config["self_filter"]["grow_m"], config["free_space"], check
+    )
     _, rois, _ = build_rois(run, episode, labels, eval_config, config)
     b = config["budget"]
     maps = dict(uniform=uniform_map(xyz, rgb, b["uniform_voxel_m"]))
     insides = {name: rois[name].contains(xyz) for name in ("contact", "shifted_contact")}
-    _, solutions, _ = choose_voxels(xyz, insides, len(maps["uniform"]), b["inner_voxel_candidates_m"],
-                                    b["max_outer_voxel_m"], b["tolerance"])
+    _, solutions, _ = choose_voxels(
+        xyz, insides, len(maps["uniform"]), b["inner_voxel_candidates_m"], b["max_outer_voxel_m"], b["tolerance"]
+    )
     for name in insides:
         s = solutions[name]
         maps[name] = adaptive_map(xyz, rgb, insides[name], s["inner_voxel_m"], s["outer_voxel_m"], name)
@@ -102,9 +106,11 @@ def draw(episode_id, output, frame=0.5, pad=40, dot=0.5):
     ax.set_title(tr("손목 영상과 접촉 ROI (노란 상자)", "wrist image + contact ROI (yellow box)"), fontsize=9)
     ax.set_xticks([])
     ax.set_yticks([])
-    titles = [(tr("균일 5 mm (기준선)", "uniform 5 mm (baseline)"), "uniform"),
-              (tr("접촉 ROI: 상자 안 2 mm", "contact ROI: 2 mm in box"), "contact"),
-              (tr("옮긴 ROI (대조군)", "shifted ROI (control)"), "shifted_contact")]
+    titles = [
+        (tr("균일 5 mm (기준선)", "uniform 5 mm (baseline)"), "uniform"),
+        (tr("접촉 ROI: 상자 안 2 mm", "contact ROI: 2 mm in box"), "contact"),
+        (tr("옮긴 ROI (대조군)", "shifted ROI (control)"), "shifted_contact"),
+    ]
     for ax, (title, name) in zip(axes[1:], titles, strict=True):
         m = maps[name]
         local = (m.xyz.astype(float) - grasp[:3, 3]) @ grasp[:3, :3] - centre

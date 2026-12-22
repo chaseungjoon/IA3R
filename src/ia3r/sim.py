@@ -49,8 +49,10 @@ class Tool:
         r = self.rotation
         head_c = self.foot + self.axis * self.head[2] / 2
         handle_c = self.foot + self.axis * (self.head[2] + self.handle[2] / 2)
-        return [Box(f"{self.name}_head", head_c, r, self.head / 2),
-                Box(f"{self.name}_handle", handle_c, r, self.handle / 2)]
+        return [
+            Box(f"{self.name}_head", head_c, r, self.head / 2),
+            Box(f"{self.name}_handle", handle_c, r, self.handle / 2),
+        ]
 
     @property
     def top(self):
@@ -74,8 +76,11 @@ def crock_boxes(cfg):
     for i in range(n):
         a = 2 * np.pi * i / n
         rot = rotz(a)  # x radial
-        boxes.append(Box(f"crock_wall{i}", c + rot[:, 0] * (r + t / 2) + [0, 0, h / 2], rot,
-                         np.array([t / 2, half_chord, h / 2])))
+        boxes.append(
+            Box(
+                f"crock_wall{i}", c + rot[:, 0] * (r + t / 2) + [0, 0, h / 2], rot, np.array([t / 2, half_chord, h / 2])
+            )
+        )
     return boxes
 
 
@@ -97,16 +102,26 @@ def sample_tools(rng, cfg, crock):
         azimuth = offset + 2 * np.pi * i / count + rng.normal(0, np.radians(cfg["azimuth_jitter_deg"]))
         rho = rng.uniform(*cfg["foot_radius_m"])
         direction = azimuth + rng.normal(0, np.radians(cfg["lean_jitter_deg"]))
-        head = np.array([rng.uniform(*cfg["head_width_m"]), rng.uniform(*cfg["head_thickness_m"]),
-                         rng.uniform(*cfg["head_length_m"])])
-        handle = np.array([rng.uniform(*cfg["handle_width_m"]), rng.uniform(*cfg["handle_thickness_m"]),
-                           rng.uniform(*cfg["handle_length_m"])])
+        head = np.array(
+            [
+                rng.uniform(*cfg["head_width_m"]),
+                rng.uniform(*cfg["head_thickness_m"]),
+                rng.uniform(*cfg["head_length_m"]),
+            ]
+        )
+        handle = np.array(
+            [
+                rng.uniform(*cfg["handle_width_m"]),
+                rng.uniform(*cfg["handle_thickness_m"]),
+                rng.uniform(*cfg["handle_length_m"]),
+            ]
+        )
         foot_xy = rho * np.array([np.cos(azimuth), np.sin(azimuth)])
         heading = np.array([np.cos(direction), np.sin(direction)])
         # largest lean whose axis stays inside the rim (minus the handle half width) at the rim height
         room = radius - cfg["rim_clearance_m"] - max(head[0], handle[0]) / 2
         b = foot_xy @ heading
-        reach = -b + np.sqrt(max(b ** 2 - (foot_xy @ foot_xy - room ** 2), 0.0))
+        reach = -b + np.sqrt(max(b**2 - (foot_xy @ foot_xy - room**2), 0.0))
         max_lean = np.degrees(np.arctan2(reach, height - crock["wall_m"]))
         lean = np.radians(rng.uniform(cfg["lean_deg"][0], max(cfg["lean_deg"][0], min(cfg["lean_deg"][1], max_lean))))
         axis = np.array([*(np.sin(lean) * heading), np.cos(lean)])
@@ -148,11 +163,20 @@ def _add_box(spec, body, box, material, texture_m, local=None):
     """Collision box (hidden, group 3) plus a textured visual mesh at the same pose."""
     centre, rotation = (box.centre, box.rotation) if local is None else local
     quat = Rotation.from_matrix(rotation).as_quat(scalar_first=True)
-    geom = body.add_geom(name=box.name, type=mujoco.mjtGeom.mjGEOM_BOX, size=box.half, pos=centre, quat=quat,
-                         group=3)
+    geom = body.add_geom(name=box.name, type=mujoco.mjtGeom.mjGEOM_BOX, size=box.half, pos=centre, quat=quat, group=3)
     mesh = _box_mesh(spec, f"{box.name}_mesh", box.half, texture_m)
-    body.add_geom(name=f"{box.name}_visual", type=mujoco.mjtGeom.mjGEOM_MESH, meshname=mesh.name, pos=centre,
-                  quat=quat, material=material, contype=0, conaffinity=0, group=0, density=0)
+    body.add_geom(
+        name=f"{box.name}_visual",
+        type=mujoco.mjtGeom.mjGEOM_MESH,
+        meshname=mesh.name,
+        pos=centre,
+        quat=quat,
+        material=material,
+        contype=0,
+        conaffinity=0,
+        group=0,
+        density=0,
+    )
     return geom
 
 
@@ -165,10 +189,18 @@ def new_spec(cfg):
     spec.visual.global_.offwidth, spec.visual.global_.offheight = cfg["camera"]["size"]
     spec.visual.quality.shadowsize = 4096
     for name, rgb1, rgb2 in cfg["materials"]:
-        texture = spec.add_texture(name=name, type=mujoco.mjtTexture.mjTEXTURE_2D,
-                                   builtin=mujoco.mjtBuiltin.mjBUILTIN_FLAT, mark=mujoco.mjtMark.mjMARK_RANDOM,
-                                   random=0.35, width=512, height=512, rgb1=rgb1, rgb2=rgb2,
-                                   markrgb=[min(1.0, c * 1.8 + 0.1) for c in rgb1])
+        texture = spec.add_texture(
+            name=name,
+            type=mujoco.mjtTexture.mjTEXTURE_2D,
+            builtin=mujoco.mjtBuiltin.mjBUILTIN_FLAT,
+            mark=mujoco.mjtMark.mjMARK_RANDOM,
+            random=0.35,
+            width=512,
+            height=512,
+            rgb1=rgb1,
+            rgb2=rgb2,
+            markrgb=[min(1.0, c * 1.8 + 0.1) for c in rgb1],
+        )
         material = spec.add_material(name=name)
         material.textures[mujoco.mjtTextureRole.mjTEXROLE_RGB] = texture.name
     light = spec.worldbody.add_light(pos=cfg["light"]["pos_m"], dir=cfg["light"]["dir"], castshadow=True)
@@ -187,8 +219,9 @@ def build_spec(tools, cfg, menagerie, gripper=True):
         _add_box(spec, world, box, "crock", texture_m)
     for tool in tools:
         if tool.target:
-            body = world.add_body(name=tool.name, pos=tool.foot,
-                                  quat=Rotation.from_matrix(tool.rotation).as_quat(scalar_first=True))
+            body = world.add_body(
+                name=tool.name, pos=tool.foot, quat=Rotation.from_matrix(tool.rotation).as_quat(scalar_first=True)
+            )
             body.add_freejoint()
             for box in tool.boxes():
                 local = (tool.rotation.T @ (box.centre - tool.foot), np.eye(3))
@@ -218,15 +251,17 @@ def add_gripper(spec, cfg, menagerie):
         cam = ee.add_camera(name=name, pos=t_e_c[:3, 3] + offset * t_e_c[:3, 0], fovy=fovy)
         cam.quat = Rotation.from_matrix(t_e_c[:3, :3] @ np.diag([1, -1, -1])).as_quat(scalar_first=True)
     mount = cfg["gripper"]
-    frame = ee.add_frame(pos=[0, 0, mount["mount_z_m"]], quat=Rotation.from_euler("z", 90, degrees=True)
-                         .as_quat(scalar_first=True))
+    frame = ee.add_frame(
+        pos=[0, 0, mount["mount_z_m"]], quat=Rotation.from_euler("z", 90, degrees=True).as_quat(scalar_first=True)
+    )
     gripper = mujoco.MjSpec.from_file(str(Path(menagerie) / "robotiq_2f85" / "2f85.xml"))
     frame.attach_body(gripper.body(GRIPPER_ROOT), PREFIX, "")
     for body in spec.bodies:
         if body.name.startswith(PREFIX):
             body.gravcomp = 1
-    weld = spec.add_equality(name="flange", type=mujoco.mjtEq.mjEQ_WELD, name1="mocap", name2="ee",
-                             objtype=mujoco.mjtObj.mjOBJ_BODY)
+    weld = spec.add_equality(
+        name="flange", type=mujoco.mjtEq.mjEQ_WELD, name1="mocap", name2="ee", objtype=mujoco.mjtObj.mjOBJ_BODY
+    )
     weld.solref = cfg["physics"]["weld_solref"]
 
 
@@ -242,8 +277,9 @@ def overlapping(tools, cfg):
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)
     names = [mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_GEOM, g) for g in range(model.ngeom)]
-    owner = [n.split("_")[0] if model.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX else "visual"
-             for g, n in enumerate(names)]
+    owner = [
+        n.split("_")[0] if model.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX else "visual" for g, n in enumerate(names)
+    ]
     limit = cfg["tools"]["min_distance_m"]
     for a in range(model.ngeom):
         if not owner[a].startswith("tool"):
@@ -269,7 +305,7 @@ def sample_scene(rng, cfg, menagerie, attempts=200):
         start = scene.target_pose()
         settled = scene.settle(t["settle_s"])
         moved = np.linalg.norm(settled[:3, 3] - start[:3, 3])
-        speed = np.linalg.norm(scene.data.qvel[scene.target_dof:scene.target_dof + 6])
+        speed = np.linalg.norm(scene.data.qvel[scene.target_dof : scene.target_dof + 6])
         if moved < t["max_settle_move_m"] and speed < 1e-2 and scene.handle()[0][2] > rim + t["min_protrusion_m"]:
             return scene, attempt
     raise RuntimeError("no stable scene found")
@@ -292,8 +328,11 @@ class Scene:
         root = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "ee")
         bodies = {b for b in range(m.nbody) if self._under(b, root)}
         self.gripper_geoms = {g for g in range(m.ngeom) if m.geom_bodyid[g] in bodies}
-        self.pad_geoms = {mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, f"{PREFIX}{s}_pad{i}")
-                          for s in ("left", "right") for i in (1, 2)}
+        self.pad_geoms = {
+            mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, f"{PREFIX}{s}_pad{i}")
+            for s in ("left", "right")
+            for i in (1, 2)
+        }
         self.target_geoms = {g for g in range(m.ngeom) if m.geom_bodyid[g] == self.target_body}
         self.renderer = None
 
@@ -306,9 +345,9 @@ class Scene:
 
     def set_ee(self, pose, mocap=True):
         q = Rotation.from_matrix(pose[:3, :3]).as_quat(scalar_first=True)
-        self.data.qpos[self.ee_qpos:self.ee_qpos + 3] = pose[:3, 3]
-        self.data.qpos[self.ee_qpos + 3:self.ee_qpos + 7] = q
-        self.data.qvel[self.model.jnt_dofadr[mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_JOINT, "ee")]:][:6] = 0
+        self.data.qpos[self.ee_qpos : self.ee_qpos + 3] = pose[:3, 3]
+        self.data.qpos[self.ee_qpos + 3 : self.ee_qpos + 7] = q
+        self.data.qvel[self.model.jnt_dofadr[mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_JOINT, "ee")] :][:6] = 0
         if mocap:
             self.data.mocap_pos[self.mocap] = pose[:3, 3]
             self.data.mocap_quat[self.mocap] = q
@@ -373,10 +412,14 @@ class Scene:
         rise = float(self.handle()[0][2] - top0[2])
         pads = self.pad_touch()
         name = lambda g: mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_GEOM, g)  # noqa: E731
-        return dict(approach_contacts=sorted({name(o) for _, o in approach}),
-                    close_contacts=sorted({name(o) for _, o in closing}),
-                    pushed_m=pushed, rise_m=rise, pads_touching=len(pads),
-                    success=bool(rise >= physics["success_lift_m"] and len(pads) == 2))
+        return dict(
+            approach_contacts=sorted({name(o) for _, o in approach}),
+            close_contacts=sorted({name(o) for _, o in closing}),
+            pushed_m=pushed,
+            rise_m=rise,
+            pads_touching=len(pads),
+            success=bool(rise >= physics["success_lift_m"] and len(pads) == 2),
+        )
 
     def handle(self):
         """Target handle top, axis (head → top) and thickness direction at the current state (world)."""
@@ -390,9 +433,14 @@ class Scene:
         for g in range(self.model.ngeom):
             if g in self.gripper_geoms or self.model.geom_type[g] != mujoco.mjtGeom.mjGEOM_BOX:
                 continue
-            out.append(Box(mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_GEOM, g),
-                           self.data.geom_xpos[g].copy(), self.data.geom_xmat[g].reshape(3, 3).copy(),
-                           self.model.geom_size[g].copy()))
+            out.append(
+                Box(
+                    mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_GEOM, g),
+                    self.data.geom_xpos[g].copy(),
+                    self.data.geom_xmat[g].reshape(3, 3).copy(),
+                    self.model.geom_size[g].copy(),
+                )
+            )
         return out
 
     def render(self, pose, stereo=True):
@@ -431,13 +479,14 @@ class Scene:
 
     def ideal_view(self, observation, pose, rgb, depth, max_depth):
         valid = np.isfinite(depth) & (depth > 0) & (depth < max_depth)
-        return View(observation, rgb, np.where(valid, depth, np.nan).astype(np.float32), valid, self.k,
-                    self.camera_pose(pose))
+        return View(
+            observation, rgb, np.where(valid, depth, np.nan).astype(np.float32), valid, self.k, self.camera_pose(pose)
+        )
 
     def contacts(self):
         """(gripper geom, other geom) pairs in contact now, excluding the target."""
         pairs = []
-        for c in self.data.contact[:self.data.ncon]:
+        for c in self.data.contact[: self.data.ncon]:
             a, b = int(c.geom1), int(c.geom2)
             if (a in self.gripper_geoms) == (b in self.gripper_geoms):
                 continue
@@ -461,14 +510,17 @@ class Scene:
                 continue
             if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH:
                 i = m.geom_dataid[g]
-                v = m.mesh_vert[m.mesh_vertadr[i]:m.mesh_vertadr[i] + m.mesh_vertnum[i]]
+                v = m.mesh_vert[m.mesh_vertadr[i] : m.mesh_vertadr[i] + m.mesh_vertnum[i]]
             elif m.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX:
                 v = np.array(np.meshgrid(*[[-h, h] for h in m.geom_size[g]])).reshape(3, -1).T
             else:
                 raise ValueError(f"geom {g}: only mesh and box collision shapes are supported")
             v = (v @ d.geom_xmat[g].reshape(3, 3).T + d.geom_xpos[g] - ee[:3, 3]) @ ee[:3, :3]
-            edges = {tuple(sorted((a, b))) for s in ConvexHull(v).simplices for a, b in ((s[0], s[1]), (s[1], s[2]),
-                                                                                          (s[0], s[2]))}
+            edges = {
+                tuple(sorted((a, b)))
+                for s in ConvexHull(v).simplices
+                for a, b in ((s[0], s[1]), (s[1], s[2]), (s[0], s[2]))
+            }
             a, b = v[[e[0] for e in edges]], v[[e[1] for e in edges]]
             lo, hi = v[:, 2].min(), v[:, 2].max()
             cuts = np.append(np.arange(lo, hi, slab), hi)
@@ -486,7 +538,7 @@ class Scene:
 
     def pad_touch(self):
         touching = set()
-        for c in self.data.contact[:self.data.ncon]:
+        for c in self.data.contact[: self.data.ncon]:
             a, b = int(c.geom1), int(c.geom2)
             for pad, other in ((a, b), (b, a)):
                 if pad in self.pad_geoms and other in self.target_geoms:
@@ -499,8 +551,9 @@ def box_surface(box, spacing):
     points = []
     for axis in range(3):
         others = [a for a in range(3) if a != axis]
-        grids = [np.linspace(-box.half[a], box.half[a], max(2, int(np.ceil(2 * box.half[a] / spacing)) + 1))
-                 for a in others]
+        grids = [
+            np.linspace(-box.half[a], box.half[a], max(2, int(np.ceil(2 * box.half[a] / spacing)) + 1)) for a in others
+        ]
         u, v = np.meshgrid(*grids, indexing="ij")
         for sign in (-1, 1):
             local = np.zeros((u.size, 3))

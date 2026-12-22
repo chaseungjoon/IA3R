@@ -71,27 +71,41 @@ def fixtures(family, cfg, rng):
         t, x0, d, w, z0 = s["board_m"], s["front_x_m"], s["depth_m"], s["width_m"], s["bottom_z_m"]
         cx = x0 + d / 2
         eye = np.eye(3)
-        boxes += [S.Box("shelf_bottom", np.array([cx, 0, z0 - t / 2]), eye, np.array([d / 2, w / 2 + t, t / 2])),
-                  S.Box("shelf_top", np.array([cx, 0, z0 + h + t / 2]), eye, np.array([d / 2, w / 2 + t, t / 2])),
-                  S.Box("shelf_back", np.array([x0 + d + t / 2, 0, z0 + h / 2]), eye,
-                        np.array([t / 2, w / 2 + t, h / 2 + t])),
-                  S.Box("shelf_left", np.array([cx, w / 2 + t / 2, z0 + h / 2]), eye, np.array([d / 2, t / 2, h / 2])),
-                  S.Box("shelf_right", np.array([cx, -w / 2 - t / 2, z0 + h / 2]), eye,
-                        np.array([d / 2, t / 2, h / 2])),
-                  S.Box("shelf_leg", np.array([cx, 0, z0 / 2 - t / 2]), eye, np.array([d / 2, w / 2, z0 / 2 - t / 2]))]
-        support = dict(z=z0, front=(x0 + 0.02, x0 + d * 0.45), back=(x0 + d * 0.55, x0 + d - 0.02),
-                       y=(-w / 2 + 0.02, w / 2 - 0.02), height=h)
+        boxes += [
+            S.Box("shelf_bottom", np.array([cx, 0, z0 - t / 2]), eye, np.array([d / 2, w / 2 + t, t / 2])),
+            S.Box("shelf_top", np.array([cx, 0, z0 + h + t / 2]), eye, np.array([d / 2, w / 2 + t, t / 2])),
+            S.Box(
+                "shelf_back", np.array([x0 + d + t / 2, 0, z0 + h / 2]), eye, np.array([t / 2, w / 2 + t, h / 2 + t])
+            ),
+            S.Box("shelf_left", np.array([cx, w / 2 + t / 2, z0 + h / 2]), eye, np.array([d / 2, t / 2, h / 2])),
+            S.Box("shelf_right", np.array([cx, -w / 2 - t / 2, z0 + h / 2]), eye, np.array([d / 2, t / 2, h / 2])),
+            S.Box("shelf_leg", np.array([cx, 0, z0 / 2 - t / 2]), eye, np.array([d / 2, w / 2, z0 / 2 - t / 2])),
+        ]
+        support = dict(
+            z=z0,
+            front=(x0 + 0.02, x0 + d * 0.45),
+            back=(x0 + d * 0.55, x0 + d - 0.02),
+            y=(-w / 2 + 0.02, w / 2 - 0.02),
+            height=h,
+        )
     elif family["support"] == "bin":
         b = family["bin"]
         h = rng.uniform(*b["height_m"])
         boxes += open_box("bin", np.asarray(b["centre_m"]), np.asarray(b["inner_m"]) / 2, h, b["wall_m"])
         half = np.asarray(b["inner_m"]) / 2 - 0.02
-        support = dict(z=b["wall_m"], x=(b["centre_m"][0] - half[0], b["centre_m"][0] + half[0]),
-                       y=(b["centre_m"][1] - half[1], b["centre_m"][1] + half[1]), height=h)
+        support = dict(
+            z=b["wall_m"],
+            x=(b["centre_m"][0] - half[0], b["centre_m"][0] + half[0]),
+            y=(b["centre_m"][1] - half[1], b["centre_m"][1] + half[1]),
+            height=h,
+        )
     else:
         r = family["region_m"]
-        support = dict(z=0.0, x=(r["centre"][0] - r["half"][0], r["centre"][0] + r["half"][0]),
-                       y=(r["centre"][1] - r["half"][1], r["centre"][1] + r["half"][1]))
+        support = dict(
+            z=0.0,
+            x=(r["centre"][0] - r["half"][0], r["centre"][0] + r["half"][0]),
+            y=(r["centre"][1] - r["half"][1], r["centre"][1] + r["half"][1]),
+        )
     return boxes, support
 
 
@@ -100,15 +114,27 @@ def open_box(name, centre_xy, half_inner, height, wall):
     cx, cy = centre_xy
     hx, hy = half_inner
     eye = np.eye(3)
-    return [S.Box(f"{name}_bottom", np.array([cx, cy, wall / 2]), eye, np.array([hx + wall, hy + wall, wall / 2])),
-            S.Box(f"{name}_wallx0", np.array([cx - hx - wall / 2, cy, height / 2]), eye,
-                  np.array([wall / 2, hy + wall, height / 2])),
-            S.Box(f"{name}_wallx1", np.array([cx + hx + wall / 2, cy, height / 2]), eye,
-                  np.array([wall / 2, hy + wall, height / 2])),
-            S.Box(f"{name}_wally0", np.array([cx, cy - hy - wall / 2, height / 2]), eye,
-                  np.array([hx, wall / 2, height / 2])),
-            S.Box(f"{name}_wally1", np.array([cx, cy + hy + wall / 2, height / 2]), eye,
-                  np.array([hx, wall / 2, height / 2]))]
+    return [
+        S.Box(f"{name}_bottom", np.array([cx, cy, wall / 2]), eye, np.array([hx + wall, hy + wall, wall / 2])),
+        S.Box(
+            f"{name}_wallx0",
+            np.array([cx - hx - wall / 2, cy, height / 2]),
+            eye,
+            np.array([wall / 2, hy + wall, height / 2]),
+        ),
+        S.Box(
+            f"{name}_wallx1",
+            np.array([cx + hx + wall / 2, cy, height / 2]),
+            eye,
+            np.array([wall / 2, hy + wall, height / 2]),
+        ),
+        S.Box(
+            f"{name}_wally0", np.array([cx, cy - hy - wall / 2, height / 2]), eye, np.array([hx, wall / 2, height / 2])
+        ),
+        S.Box(
+            f"{name}_wally1", np.array([cx, cy + hy + wall / 2, height / 2]), eye, np.array([hx, wall / 2, height / 2])
+        ),
+    ]
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -184,23 +210,40 @@ def build(items, boxes, cfg, menagerie, gripper=True):
     o = cfg["object"]
     for item in items:
         info = item.asset
-        texture = spec.add_texture(name=f"{item.name}_tex", type=mujoco.mjtTexture.mjTEXTURE_2D,
-                                   file=str(ROOT / info["texture"]))
+        texture = spec.add_texture(
+            name=f"{item.name}_tex", type=mujoco.mjtTexture.mjTEXTURE_2D, file=str(ROOT / info["texture"])
+        )
         material = spec.add_material(name=f"{item.name}_mat")
         material.textures[mujoco.mjtTextureRole.mjTEXROLE_RGB] = texture.name
-        body = world.add_body(name=item.name, pos=item.pose[:3, 3],
-                              quat=Rotation.from_matrix(item.pose[:3, :3]).as_quat(scalar_first=True))
+        body = world.add_body(
+            name=item.name,
+            pos=item.pose[:3, 3],
+            quat=Rotation.from_matrix(item.pose[:3, :3]).as_quat(scalar_first=True),
+        )
         body.add_freejoint()
         density = info["mass_kg"] / max(info["hull_volume_m3"], 1e-7)
         for k, path in enumerate(info["collision"]):
             mesh = spec.add_mesh(name=f"{item.name}_hull{k}", file=str(path))
-            g = body.add_geom(name=f"{item.name}_hull{k}", type=mujoco.mjtGeom.mjGEOM_MESH, meshname=mesh.name,
-                              group=3, density=density)
+            g = body.add_geom(
+                name=f"{item.name}_hull{k}",
+                type=mujoco.mjtGeom.mjGEOM_MESH,
+                meshname=mesh.name,
+                group=3,
+                density=density,
+            )
             g.friction = o["friction"]
             g.condim = o["condim"]  # 6: rolling friction too, so round fruit and balls come to rest
         visual = spec.add_mesh(name=f"{item.name}_visual", file=str(ROOT / info["visual"]))
-        body.add_geom(name=f"{item.name}_visual", type=mujoco.mjtGeom.mjGEOM_MESH, meshname=visual.name,
-                      material=material.name, contype=0, conaffinity=0, group=0, density=0)
+        body.add_geom(
+            name=f"{item.name}_visual",
+            type=mujoco.mjtGeom.mjGEOM_MESH,
+            meshname=visual.name,
+            material=material.name,
+            contype=0,
+            conaffinity=0,
+            group=0,
+            density=0,
+        )
     if gripper:
         S.add_gripper(spec, cfg, menagerie)
     return spec
@@ -226,8 +269,11 @@ class YcbScene(S.Scene):
         root = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "ee")
         bodies = {b for b in range(m.nbody) if self._under(b, root)}
         self.gripper_geoms = {g for g in range(m.ngeom) if m.geom_bodyid[g] in bodies}
-        self.pad_geoms = {mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, f"{S.PREFIX}{s}_pad{i}")
-                          for s in ("left", "right") for i in (1, 2)}
+        self.pad_geoms = {
+            mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, f"{S.PREFIX}{s}_pad{i}")
+            for s in ("left", "right")
+            for i in (1, 2)
+        }
         self.geom_owner = np.array([self._owner(g) for g in range(m.ngeom)], dtype=object)
         self.renderer = None
         self.seg_renderer = None
@@ -257,14 +303,15 @@ class YcbScene(S.Scene):
 
     def settle(self, seconds, hold=()):
         """Step ``seconds``; bodies in ``hold`` are pinned at their current pose (used while dropping one by one)."""
-        pinned = {n: self.data.qpos[self.qpos[n]:self.qpos[n] + 7].copy() for n in hold}
+        pinned = {n: self.data.qpos[self.qpos[n] : self.qpos[n] + 7].copy() for n in hold}
         for _ in range(int(seconds / self.model.opt.timestep)):
             for n, q in pinned.items():
-                self.data.qpos[self.qpos[n]:self.qpos[n] + 7] = q
-                self.data.qvel[self.qvel[n]:self.qvel[n] + 6] = 0
+                self.data.qpos[self.qpos[n] : self.qpos[n] + 7] = q
+                self.data.qvel[self.qvel[n] : self.qvel[n] + 6] = 0
             mujoco.mj_step(self.model, self.data)
-        return max(float(np.linalg.norm(self.data.qvel[self.qvel[n]:self.qvel[n] + 6]))
-                   for n in self.body if n not in pinned)
+        return max(
+            float(np.linalg.norm(self.data.qvel[self.qvel[n] : self.qvel[n] + 6])) for n in self.body if n not in pinned
+        )
 
     def true_surface(self, spacing):
         """Dense true surface (N, 3) of every object and fixture at the current state, and the owner of each
@@ -333,10 +380,15 @@ class YcbScene(S.Scene):
         rise, moved = float(p1[2] - p0[2]), float(np.linalg.norm(p1 - p0))
         pads = self.pad_touch()
         name = lambda g: self.geom_owner[g]  # noqa: E731
-        out = dict(approach_contacts=sorted({name(o) for _, o in approach}),
-                   close_contacts=sorted({name(o) for _, o in closing}), pushed_m=pushed, rise_m=rise,
-                   moved_m=moved, pads_touching=len(pads),
-                   lifted=bool(len(pads) == 2 and moved >= e["success_lift_m"] and rise > 0.01))
+        out = dict(
+            approach_contacts=sorted({name(o) for _, o in approach}),
+            close_contacts=sorted({name(o) for _, o in closing}),
+            pushed_m=pushed,
+            rise_m=rise,
+            moved_m=moved,
+            pads_touching=len(pads),
+            lifted=bool(len(pads) == 2 and moved >= e["success_lift_m"] and rise > 0.01),
+        )
         if place is not None and out["lifted"]:
             goal = np.asarray(place["goal"]["centre_m"], dtype=float)
             carry = lift.copy()
@@ -385,16 +437,24 @@ def sample(rng, name, cfg, menagerie, attempts=20):
         poses = place(rng, family, support, infos, cfg)
         if poses[target_index] is None:
             continue
-        items = [Item(f"obj{i}", n, p, i == target_index, info)
-                 for i, (n, p, info) in enumerate(zip(names, poses, infos, strict=True)) if p is not None]
+        items = [
+            Item(f"obj{i}", n, p, i == target_index, info)
+            for i, (n, p, info) in enumerate(zip(names, poses, infos, strict=True))
+            if p is not None
+        ]
         scene = settle_scene(items, boxes, cfg, menagerie, family["placement"] == "drop")
         if scene is None:  # the target left its support
             continue
         target_pose = scene.object_pose(scene.target.name)
         if in_support(target_pose[:3, 3], family, support):
-            return scene, dict(family=name, attempts=attempt, objects=[it.ycb for it in scene.items],
-                               dropped=len(items) - len(scene.items), target=scene.target.ycb,
-                               support={k: v for k, v in support.items() if not isinstance(v, np.ndarray)})
+            return scene, dict(
+                family=name,
+                attempts=attempt,
+                objects=[it.ycb for it in scene.items],
+                dropped=len(items) - len(scene.items),
+                target=scene.target.ycb,
+                support={k: v for k, v in support.items() if not isinstance(v, np.ndarray)},
+            )
         scene.close()
     raise RuntimeError(f"no settled {name} scene in {attempts} attempts")
 
@@ -409,12 +469,17 @@ def settle_scene(items, boxes, cfg, menagerie, drop):
         if drop:  # one by one, the rest pinned in the air
             order = [it.name for it in items]
             for k in range(len(order)):
-                scene.settle(o["settle_s"] / 2, hold=order[k + 1:])
+                scene.settle(o["settle_s"] / 2, hold=order[k + 1 :])
             drop = False
         speed = scene.settle(o["settle_s"])
         poses = {it.name: scene.object_pose(it.name) for it in items}
-        on = {n for n, p in poses.items() if p[2, 3] > -0.01 and np.all(p[:2, 3] >= np.asarray(table["lo_m"][:2]))
-              and np.all(p[:2, 3] <= np.asarray(table["hi_m"][:2]))}
+        on = {
+            n
+            for n, p in poses.items()
+            if p[2, 3] > -0.01
+            and np.all(p[:2, 3] >= np.asarray(table["lo_m"][:2]))
+            and np.all(p[:2, 3] <= np.asarray(table["hi_m"][:2]))
+        }
         if scene.target.name not in on:
             scene.close()
             return None
@@ -473,11 +538,11 @@ def push(rng, scene, dynamic):
     name = scene.target.name
     q = scene.qpos[name]
     angle = rng.uniform(0, 2 * np.pi)
-    scene.data.qpos[q:q + 2] += rng.uniform(*dynamic["move_m"]) * np.array([np.cos(angle), np.sin(angle)])
+    scene.data.qpos[q : q + 2] += rng.uniform(*dynamic["move_m"]) * np.array([np.cos(angle), np.sin(angle)])
     scene.data.qpos[q + 2] += 0.005
     turn = Rotation.from_euler("z", rng.uniform(-1, 1) * dynamic["yaw_deg"], degrees=True)
-    current = Rotation.from_quat(scene.data.qpos[q + 3:q + 7], scalar_first=True)
-    scene.data.qpos[q + 3:q + 7] = (turn * current).as_quat(scalar_first=True)
-    scene.data.qvel[scene.qvel[name]:scene.qvel[name] + 6] = 0
+    current = Rotation.from_quat(scene.data.qpos[q + 3 : q + 7], scalar_first=True)
+    scene.data.qpos[q + 3 : q + 7] = (turn * current).as_quat(scalar_first=True)
+    scene.data.qvel[scene.qvel[name] : scene.qvel[name] + 6] = 0
     mujoco.mj_forward(scene.model, scene.data)
     scene.settle(1.0)

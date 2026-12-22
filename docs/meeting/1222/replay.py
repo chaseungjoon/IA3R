@@ -26,8 +26,12 @@ from ia3r import sim as S  # noqa: E402
 STUDY = ROOT / "outputs" / "harder_scenarios" / "study"
 PINCH = 0.1583
 # open 2F-85 in the flange frame (closing along y, approach along z): stem, palm, two fingers to the pad tips
-GRIPPER = [((0, 0, 0.06), (0, 0, 0.12)), ((0, -0.0425, 0.12), (0, 0.0425, 0.12)),
-           ((0, -0.0425, 0.12), (0, -0.0425, PINCH + 0.019)), ((0, 0.0425, 0.12), (0, 0.0425, PINCH + 0.019))]
+GRIPPER = [
+    ((0, 0, 0.06), (0, 0, 0.12)),
+    ((0, -0.0425, 0.12), (0, 0.0425, 0.12)),
+    ((0, -0.0425, 0.12), (0, -0.0425, PINCH + 0.019)),
+    ((0, 0.0425, 0.12), (0, 0.0425, PINCH + 0.019)),
+]
 
 
 class Replay:
@@ -54,8 +58,9 @@ class Replay:
         self.support = set(self.fam["support_parts"])
 
     def row(self, planner, rule):
-        return next(r for r in self.rows if r["condition"] == self.condition and r["planner"] == planner
-                    and r["rule"] == rule)
+        return next(
+            r for r in self.rows if r["condition"] == self.condition and r["planner"] == planner and r["rule"] == rule
+        )
 
     def pose(self, choice, depth_m=0.0):
         p = np.array(self.npz["cands"][choice % len(self.npz["cands"])], dtype=float)
@@ -105,8 +110,11 @@ class Replay:
                 mujoco.mj_step(scene.model, scene.data)
                 if log is not None:
                     log.update(scene.contacts())
-                    if k == 1 and hit_at is None and any(scene.geom_owner[o] not in (tgt, *self.support)
-                                                         for _, o in log):
+                    if (
+                        k == 1
+                        and hit_at is None
+                        and any(scene.geom_owner[o] not in (tgt, *self.support) for _, o in log)
+                    ):
                         hit_at = i
                 if hit_at is not None and i == min(hit_at + 60, len(path) - 1) and "hit" not in shots:
                     shot("hit")
@@ -127,8 +135,14 @@ def draw(scn, pose, rgba, width=0.0022):
         if scn.ngeom >= scn.maxgeom:
             return
         g = scn.geoms[scn.ngeom]
-        mujoco.mjv_initGeom(g, mujoco.mjtGeom.mjGEOM_CAPSULE, np.zeros(3), np.zeros(3), np.eye(3).ravel(),
-                            np.asarray(rgba, dtype=np.float32))
+        mujoco.mjv_initGeom(
+            g,
+            mujoco.mjtGeom.mjGEOM_CAPSULE,
+            np.zeros(3),
+            np.zeros(3),
+            np.eye(3).ravel(),
+            np.asarray(rgba, dtype=np.float32),
+        )
         pa = pose[:3, :3] @ np.asarray(a) + pose[:3, 3]
         pb = pose[:3, :3] @ np.asarray(b) + pose[:3, 3]
         mujoco.mjv_connector(g, mujoco.mjtGeom.mjGEOM_CAPSULE, width, pa, pb)
@@ -138,6 +152,8 @@ def draw(scn, pose, rgba, width=0.0022):
 def verdict_r2(npz, rules, map_name="uniform"):
     """Rule R2 on map ``map_name`` from the saved per-candidate clearances and unseen counts."""
     unseen = npz["unknown"].sum(axis=1) / int(npz["lattice"])
-    return ((npz[f"{map_name}_other"] >= rules["margin_m"]) & (npz[f"{map_name}_support"] >= -rules["support_allow_m"])
-            & (unseen <= rules["unseen_max"]))
-
+    return (
+        (npz[f"{map_name}_other"] >= rules["margin_m"])
+        & (npz[f"{map_name}_support"] >= -rules["support_allow_m"])
+        & (unseen <= rules["unseen_max"])
+    )

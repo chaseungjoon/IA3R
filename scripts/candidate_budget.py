@@ -64,8 +64,9 @@ def main():
             poses = out["poses"][cone]
             with gpu.slot():
                 o = gpu.swept_clearance(body.parts, poses, truth[other], cfg["execute"]["pregrasp_m"], rule["reach_m"])
-                s = gpu.swept_clearance(body.parts, poses, truth[support], cfg["execute"]["pregrasp_m"],
-                                        rule["reach_m"])
+                s = gpu.swept_clearance(
+                    body.parts, poses, truth[support], cfg["execute"]["pregrasp_m"], rule["reach_m"]
+                )
             ok = (o >= rule["margin_m"]) & (s >= -rule["support_allow_m"])
             row[f"n{n}_cone"] = len(cone)
             row[f"n{n}_ok_top100"] = int(ok[:100].sum())
@@ -74,12 +75,16 @@ def main():
         print(json.dumps(row), flush=True)
     summary = {}
     for n in samples:
-        summary[n] = dict(scenes_with_ok_top100=sum(r[f"n{n}_ok_top100"] > 0 for r in rows),
-                          scenes_with_ok_all=sum(r[f"n{n}_ok_all"] > 0 for r in rows), scenes=len(rows),
-                          mean_cone=float(np.mean([r[f"n{n}_cone"] for r in rows])))
+        summary[n] = dict(
+            scenes_with_ok_top100=sum(r[f"n{n}_ok_top100"] > 0 for r in rows),
+            scenes_with_ok_all=sum(r[f"n{n}_ok_all"] > 0 for r in rows),
+            scenes=len(rows),
+            mean_cone=float(np.mean([r[f"n{n}_cone"] for r in rows])),
+        )
     print(json.dumps(summary, indent=1))
-    (args.directory / f"candidate_budget_{args.family}.json").write_text(json.dumps(dict(rows=rows, summary=summary),
-                                                                                    indent=1))
+    (args.directory / f"candidate_budget_{args.family}.json").write_text(
+        json.dumps(dict(rows=rows, summary=summary), indent=1)
+    )
 
 
 if __name__ == "__main__":

@@ -49,7 +49,7 @@ class Tube:
             t = np.clip((p - a) @ ab / (ab @ ab), 0, 1)
             np.minimum(best, np.sum((p - a - t[:, None] * ab) ** 2, axis=1), out=best)
         inside = np.zeros(len(xyz), dtype=bool)
-        inside[candidates] = best <= self.radius ** 2
+        inside[candidates] = best <= self.radius**2
         return inside
 
     def describe(self):
@@ -104,9 +104,10 @@ def gripper_region(ee_poses, start, target, pad_centre_m, pad_box_m, envelope_lo
     """Contact box between the open pads at ``target`` and the open-gripper envelope (grown by ``margin_m``)
     swept over observations ``start..target``, both in panda_link8 coordinates (scenario A, PLAN.md §8.3)."""
     centre, half = np.array([0.0, 0.0, pad_centre_m]), np.asarray(pad_box_m, dtype=float) / 2
-    contact = PoseBoxes(ee_poses[target:target + 1], centre - half, centre + half)
-    passage = PoseBoxes(ee_poses[start:target + 1], np.asarray(envelope_lo_m) - margin_m,
-                        np.asarray(envelope_hi_m) + margin_m)
+    contact = PoseBoxes(ee_poses[target : target + 1], centre - half, centre + half)
+    passage = PoseBoxes(
+        ee_poses[start : target + 1], np.asarray(envelope_lo_m) - margin_m, np.asarray(envelope_hi_m) + margin_m
+    )
     return dict(contact=contact, passage=passage, region=Union(dict(contact=contact, passage=passage)))
 
 
@@ -161,13 +162,19 @@ def approach_path(run, settings, episode_dir=None):
     end = int(end)
     if not 0 <= start < end < len(run.ee_poses):
         raise ValueError(f"Invalid path observations {start}..{end}")
-    raw = tcp_positions(run.ee_poses[start:end + 1], settings["tcp_offset_m"])
+    raw = tcp_positions(run.ee_poses[start : end + 1], settings["tcp_offset_m"])
     polyline = simplify(raw, settings.get("min_step_m", 0.0))
     radius = settings["gripper_width_m"] / 2 + settings["margin_m"]
-    info = dict(source="offline_oracle: executed future trajectory (FK of measured joints)",
-                start_observation=start, end_observation=end, end_source=end_source,
-                tcp_offset_m=list(settings["tcp_offset_m"]), radius_m=radius, samples=len(polyline),
-                length_m=float(np.sum(np.linalg.norm(np.diff(polyline, axis=0), axis=1))))
+    info = dict(
+        source="offline_oracle: executed future trajectory (FK of measured joints)",
+        start_observation=start,
+        end_observation=end,
+        end_source=end_source,
+        tcp_offset_m=list(settings["tcp_offset_m"]),
+        radius_m=radius,
+        samples=len(polyline),
+        length_m=float(np.sum(np.linalg.norm(np.diff(polyline, axis=0), axis=1))),
+    )
     return polyline, radius, info
 
 

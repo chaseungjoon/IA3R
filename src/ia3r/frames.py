@@ -47,7 +47,7 @@ def row_mask(height, rows):
     """Same fractional image-row rule as the 11/30 baseline: keep pixel centers in [lo, hi)."""
     if rows is None:
         return np.ones(height, dtype=bool)
-    v = (np.arange(height) + .5) / height
+    v = (np.arange(height) + 0.5) / height
     return (v >= rows[0]) & (v < rows[1])
 
 
@@ -75,8 +75,7 @@ def spaced_split(observations, every, gap):
     held = set(range(every // 2, len(observations), every))
     near = {j for i in held for j in range(i - gap, i + gap + 1)} - held
     split = lambda keep: [o for i, o in enumerate(observations) if keep(i)]  # noqa: E731
-    return (split(lambda i: i not in held and i not in near), split(lambda i: i in held),
-            split(lambda i: i in near))
+    return (split(lambda i: i not in held and i not in near), split(lambda i: i in held), split(lambda i: i in near))
 
 
 def see_through(xyz, source, views, rows, margin, min_views, gap):
@@ -115,8 +114,10 @@ class FrameRun:
         self.directory = Path(directory)
         selection = self.directory / "frame_selection.csv"
         if not selection.is_file():
-            raise ValueError(f"{self.directory} is not a baseline run (missing frame_selection.csv). "
-                             "Run scripts/prepare_frames.sh or set frames_run.")
+            raise ValueError(
+                f"{self.directory} is not a baseline run (missing frame_selection.csv). "
+                "Run scripts/prepare_frames.sh or set frames_run."
+            )
         with selection.open() as stream:
             rows = list(csv.DictReader(stream))
         self.fusion = [int(r["observation"]) for r in rows if r.get("split") == "fusion"]
@@ -141,8 +142,9 @@ class FrameRun:
 
     def view(self, observation):
         with np.load(self.frame_path(observation)) as frame:
-            return View(observation, frame["rgb"], frame["depth_m"], frame["valid"], frame["K"],
-                        self.camera_poses[observation])
+            return View(
+                observation, frame["rgb"], frame["depth_m"], frame["valid"], frame["K"], self.camera_poses[observation]
+            )
 
     def accumulate(self, observations, workspace, rows, stride=1):
         """Concatenate masked base-frame XYZ (float32) and RGB (uint8) with per-frame counts."""
@@ -152,8 +154,16 @@ class FrameRun:
             s = sample(view, workspace, rows, stride)
             xyz.append(s.xyz)
             rgb.append(s.rgb)
-            counts.append(dict(observation=observation, height=view.shape[0], width=view.shape[1],
-                               rgb_dtype=str(view.rgb.dtype), depth_dtype=str(view.depth.dtype),
-                               image_bytes=view.rgb.nbytes + view.depth.nbytes,
-                               valid_points=s.valid_points, masked_points=len(s.xyz)))
+            counts.append(
+                dict(
+                    observation=observation,
+                    height=view.shape[0],
+                    width=view.shape[1],
+                    rgb_dtype=str(view.rgb.dtype),
+                    depth_dtype=str(view.depth.dtype),
+                    image_bytes=view.rgb.nbytes + view.depth.nbytes,
+                    valid_points=s.valid_points,
+                    masked_points=len(s.xyz),
+                )
+            )
         return np.concatenate(xyz), np.concatenate(rgb), counts

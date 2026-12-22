@@ -24,6 +24,7 @@ EN = False
 def tr(ko, en):
     return en if EN else ko
 
+
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -48,8 +49,10 @@ def render(index):
     poses = S.observation_poses(rng, pregrasp, g["observe"], sim.interpolate_poses)
     rgb, depth, pair = scene.render(poses[-1], stereo=True)
     ideal = scene.ideal_view(0, poses[-1], rgb, depth, cfg["camera"]["max_depth_m"])
-    stereo = OpenCVStereo(StereoCalibration(scene.k, scene.k, cfg["camera"]["baseline_m"],
-                                            tuple(cfg["camera"]["size"]), np.eye(4), {}), baseline["stereo"])
+    stereo = OpenCVStereo(
+        StereoCalibration(scene.k, scene.k, cfg["camera"]["baseline_m"], tuple(cfg["camera"]["size"]), np.eye(4), {}),
+        baseline["stereo"],
+    )
     r = stereo.frame(pair, 0)
     return rgb, np.where(ideal.valid, ideal.depth, np.nan), np.where(r.valid_mask, r.depth_m, np.nan)
 

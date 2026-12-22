@@ -28,16 +28,21 @@ CALIBRATION_URL = "https://calib.stereolabs.com/?SN="
 LEROBOT_CAMERAS = ("exterior_image_1_left", "exterior_image_2_left", "wrist_image_left")
 
 _VERB = r"(?:remove|take|pick|pull|grab|get|retrieve|move|unload|lift|extract)"
-_TOOL = (r"(?:spatula|ladle|whisk|tongs|spoon|fork|knife|knives|utensil|wrench|screwdriver|scissors|turner|"
-         r"chopsticks?|hammer|pliers|tool|peeler|scoop|skimmer|masher|cutlery|silverware|brush)s?")
+_TOOL = (
+    r"(?:spatula|ladle|whisk|tongs|spoon|fork|knife|knives|utensil|wrench|screwdriver|scissors|turner|"
+    r"chopsticks?|hammer|pliers|tool|peeler|scoop|skimmer|masher|cutlery|silverware|brush)s?"
+)
 _HOLDER = r"(?:holder|organi[sz]er|caddy|crock|knife block|utensil rack|cutlery rack|tool rack|rack)"
 # Extraction verb, tool, then "from/out of/off" a holder. Dish/drying/draining/plate/spice racks are scenario B
 # or unrelated containers.
 SCENARIO_A_RULE = re.compile(
     rf"\b{_VERB}\b(?:\s+\S+){{0,6}}?\s+{_TOOL}\b.*?\b(?:from|out of|off)\s+(?:the\s+|a\s+|an\s+)?(?:\S+\s+){{0,3}}?"
-    rf"(?<!dish )(?<!drying )(?<!draining )(?<!plate )(?<!spice ){_HOLDER}\b", re.IGNORECASE)
+    rf"(?<!dish )(?<!drying )(?<!draining )(?<!plate )(?<!spice ){_HOLDER}\b",
+    re.IGNORECASE,
+)
 # Reviewed tool-from-holder tasks the rule misses (place/unhang verbs, T-handle, spanner).
 SCENARIO_A_EXTRA = frozenset({12583, 17349, 22659, 27880})
+
 
 def is_scenario_a(task_index, task):
     return task_index in SCENARIO_A_EXTRA or bool(SCENARIO_A_RULE.search(task))
@@ -51,8 +56,10 @@ def lerobot_files(episode_index, chunk_size=1000):
     """Repository-relative parquet and video paths of one LeRobot v2.1 episode."""
     chunk = f"chunk-{episode_index // chunk_size:03d}"
     name = f"episode_{episode_index:06d}"
-    return [f"data/{chunk}/{name}.parquet",
-            *(f"videos/{chunk}/observation.images.{camera}/{name}.mp4" for camera in LEROBOT_CAMERAS)]
+    return [
+        f"data/{chunk}/{name}.parquet",
+        *(f"videos/{chunk}/observation.images.{camera}/{name}.mp4" for camera in LEROBOT_CAMERAS),
+    ]
 
 
 def annotation_index(annotations):
@@ -119,13 +126,20 @@ def resolve(episodes, tasks, by_text, raw, trajectory_lengths):
             status = "not_in_raw_release"
         else:
             status = "length_mismatch"
-        out.append(dict(episode_index=row["episode_index"], task_index=row["task_index"], task=row["task"],
-                        lerobot_length=row["length"], status=status, raw_id=raw_id,
-                        raw_path=raw[raw_id][len(RAW_ROOT):].rstrip("/") if raw_id else None,
-                        raw_trajectory_length=trajectory_lengths.get(raw_id),
-                        length_matches=[] if raw_id else [c for c in row["matches"] if c not in taken],
-                        candidates={c: (raw[c][len(RAW_ROOT):].rstrip("/") if c in raw else None)
-                                    for c in row["candidates"]}))
+        out.append(
+            dict(
+                episode_index=row["episode_index"],
+                task_index=row["task_index"],
+                task=row["task"],
+                lerobot_length=row["length"],
+                status=status,
+                raw_id=raw_id,
+                raw_path=raw[raw_id][len(RAW_ROOT) :].rstrip("/") if raw_id else None,
+                raw_trajectory_length=trajectory_lengths.get(raw_id),
+                length_matches=[] if raw_id else [c for c in row["matches"] if c not in taken],
+                candidates={c: (raw[c][len(RAW_ROOT) :].rstrip("/") if c in raw else None) for c in row["candidates"]},
+            )
+        )
     return out
 
 

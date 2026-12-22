@@ -1,6 +1,6 @@
 """DROID scenario-A examples for the 12/15 meeting: exterior and wrist frames shortly before the grasp.
 
-    uv run python docs/meeting/1215/droid_scene_fig.py docs/meeting/1215/droid_scene.png
+uv run python docs/meeting/1215/droid_scene_fig.py docs/meeting/1215/droid_scene.png
 """
 
 import argparse
@@ -17,20 +17,38 @@ from matplotlib import pyplot as plt  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 # (episode, exterior camera, caption)
-EXAMPLES = [("05716-iprl", "ext2_serial", "IPRL · 금속 꽂이에서 나무 뒤집개"),
-            ("15007-iris", "ext1_serial", "IRIS · 금속 꽂이에서 나무 숟가락")]
+EXAMPLES = [
+    ("05716-iprl", "ext2_serial", "IPRL · 금속 꽂이에서 나무 뒤집개"),
+    ("15007-iris", "ext1_serial", "IRIS · 금속 꽂이에서 나무 숟가락"),
+]
 BEFORE = 25  # frames before the target close
 
 
 def frame(mp4, index, path):
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(mp4), "-vf", f"select=eq(n\\,{index})",
-                    "-vframes", "1", str(path)], check=True)
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-loglevel",
+            "error",
+            "-y",
+            "-i",
+            str(mp4),
+            "-vf",
+            f"select=eq(n\\,{index})",
+            "-vframes",
+            "1",
+            str(path),
+        ],
+        check=True,
+    )
     return plt.imread(path)
 
 
 def draw(output):
-    episodes = {f"{e['episode_index']:05d}": e for e in
-                yaml.safe_load((ROOT / "configs/scenario_a_episodes.yaml").read_text())["episodes"]}
+    episodes = {
+        f"{e['episode_index']:05d}": e
+        for e in yaml.safe_load((ROOT / "configs/scenario_a_episodes.yaml").read_text())["episodes"]
+    }
     table = {r["id"]: r for r in csv.DictReader((ROOT / "outputs/scenario_a/episode_table/episodes.csv").open())}
     plt.rcParams["font.family"] = "Noto Sans CJK KR"
     fig, axes = plt.subplots(2, 2, figsize=(7.2, 4.3), layout="constrained")

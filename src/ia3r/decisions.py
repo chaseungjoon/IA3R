@@ -27,15 +27,17 @@ class GripperBody:
     """Union of named tool-frame boxes {name: (lo, hi)}."""
 
     def __init__(self, parts):
-        self.parts = {name: (np.asarray(lo, dtype=float), np.asarray(hi, dtype=float))
-                      for name, (lo, hi) in parts.items()}
+        self.parts = {
+            name: (np.asarray(lo, dtype=float), np.asarray(hi, dtype=float)) for name, (lo, hi) in parts.items()
+        }
         self.lo = np.min([lo for lo, _ in self.parts.values()], axis=0)
         self.hi = np.max([hi for _, hi in self.parts.values()], axis=0)
 
     def contains(self, poses, xyz, grow=0.0):
         """Points inside the body (each box grown by ``grow``) at any of ``poses``."""
-        return np.logical_or.reduce([PoseBoxes(poses, lo - grow, hi + grow).contains(xyz)
-                                     for lo, hi in self.parts.values()])
+        return np.logical_or.reduce(
+            [PoseBoxes(poses, lo - grow, hi + grow).contains(xyz) for lo, hi in self.parts.values()]
+        )
 
     def clearance(self, poses, xyz, reach):
         """Per pose: the smallest signed distance from ``xyz`` to the body, capped at ``reach`` (m)."""

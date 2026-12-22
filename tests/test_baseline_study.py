@@ -17,8 +17,17 @@ def test_voxel_keys_match_voxel_counts():
 def test_baseline_study_writes_frame_clouds_maps_and_metrics(synthetic_run, tmp_path):
     workspace, rows = synthetic_run["masks"]["workspace_m"], synthetic_run["masks"]["mask_rows"]
     out = tmp_path / "study"
-    results = baseline_study.run(synthetic_run["frames_run"], out, workspace, rows, uniform_voxel=0.02,
-                                 reference_voxel=0.005, sweep=(0.04,), pixel_stride=1, min_pixels=5)
+    results = baseline_study.run(
+        synthetic_run["frames_run"],
+        out,
+        workspace,
+        rows,
+        uniform_voxel=0.02,
+        reference_voxel=0.005,
+        sweep=(0.04,),
+        pixel_stride=1,
+        min_pixels=5,
+    )
     run = FrameRun(synthetic_run["frames_run"])
     assert len(list((out / "frame_clouds").glob("*.ply"))) == len(run.fusion) + len(run.held_out)
     maps = {m["role"]: m for m in results["maps"] if m["role"] != "sweep"}

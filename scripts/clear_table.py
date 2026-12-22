@@ -95,8 +95,8 @@ def attempt(scene, rng, target, cfg, policy, client, body, lattice, seed):
     hits = [h for h in res["approach_contacts"] if h != target and h not in support]
     if res["lifted"]:  # take it out of the scene: far away, weightless, at rest
         q, v = scene.qpos[target], scene.qvel[target]
-        scene.data.qpos[q:q + 3] = [5.0 + 0.3 * len(scene.removed), 5.0, 0.5]
-        scene.data.qvel[v:v + 6] = 0
+        scene.data.qpos[q : q + 3] = [5.0 + 0.3 * len(scene.removed), 5.0, 0.5]
+        scene.data.qvel[v : v + 6] = 0
         scene.model.body_gravcomp[scene.body[target]] = 1.0
         scene.removed.append(target)
     scene.set_ee(Y.pose_from(np.eye(3), cfg["physics"]["park_m"]))
@@ -127,8 +127,11 @@ def clear(job):
         pile = np.mean([scene.object_pose(n)[:3, 3] for n in objects], axis=0)
         overview(scene, pile, Path(shots) / f"{index:03d}_{policy}_-1.png")
     for k in range(len(objects) + 3):
-        on_table = [n for n in objects if n not in scene.removed
-                    and scene.object_pose(n)[2, 3] > -0.05 and scene.object_pose(n)[0, 3] < 1.2]
+        on_table = [
+            n
+            for n in objects
+            if n not in scene.removed and scene.object_pose(n)[2, 3] > -0.05 and scene.object_pose(n)[0, 3] < 1.2
+        ]
         if not on_table:
             break
         candidates = [n for n in on_table if n not in skipped]
@@ -145,9 +148,18 @@ def clear(job):
     picked = len(scene.removed)
     fallen = sum(1 for n in objects if n not in scene.removed and scene.object_pose(n)[2, 3] < -0.05)
     scene.close()
-    return dict(scene=index, policy=policy, objects=len(objects), picked=picked, fell_off=fallen,
-                attempts=len(log), hits=sum(bool(r.get("hits")) for r in log),
-                abstained=sum(r["status"] == "abstain" for r in log), seconds=round(time.time() - began, 1), log=log)
+    return dict(
+        scene=index,
+        policy=policy,
+        objects=len(objects),
+        picked=picked,
+        fell_off=fallen,
+        attempts=len(log),
+        hits=sum(bool(r.get("hits")) for r in log),
+        abstained=sum(r["status"] == "abstain" for r in log),
+        seconds=round(time.time() - began, 1),
+        log=log,
+    )
 
 
 def safe(job):
@@ -173,8 +185,12 @@ def main():
 
     g, st = cfg["graspgenx"], cfg["study"]
     shots = str(args.output / "snapshots") if args.snapshots else None
-    jobs = [dict(cfg=cfg, index=i, policy=p, port=PORT, snapshots=shots)
-            for i in range(args.start, args.start + args.scenes) for p in ("map", "none")]
+    jobs = [
+        dict(cfg=cfg, index=i, policy=p, port=PORT, snapshots=shots)
+        for i in range(args.start, args.start + args.scenes)
+        for p in ("map", "none")
+    ]
+
     def done(j):
         path = args.output / f"{j['index']:03d}_{j['policy']}.json"
         return path.exists() and "error" not in json.loads(path.read_text())
@@ -182,24 +198,39 @@ def main():
     jobs = [j for j in jobs if not done(j)]
     ctx = multiprocessing.get_context("spawn")
     slots = ctx.Semaphore(1)
-    with graspgenx.Server(PORT, python=g["python"], device="cuda", gripper=g["gripper"], planner=g["planner"],
-                          num_grasps=st["candidates"]["num_grasps"], topk=-1, log=args.output / "graspgenx.log"):
-        with ProcessPoolExecutor(args.jobs, mp_context=ctx, initializer=setup_worker,
-                                 initargs=(cfg["render"]["gl"], slots)) as pool:
+    with graspgenx.Server(
+        PORT,
+        python=g["python"],
+        device="cuda",
+        gripper=g["gripper"],
+        planner=g["planner"],
+        num_grasps=st["candidates"]["num_grasps"],
+        topk=-1,
+        log=args.output / "graspgenx.log",
+    ):
+        with ProcessPoolExecutor(
+            args.jobs, mp_context=ctx, initializer=setup_worker, initargs=(cfg["render"]["gl"], slots)
+        ) as pool:
             for fut in as_completed([pool.submit(safe, j) for j in jobs]):
                 r = fut.result()
                 (args.output / f"{r['scene']:03d}_{r['policy']}.json").write_text(json.dumps(r, default=str))
-                print({k: r.get(k) for k in ("scene", "policy", "objects", "picked", "attempts", "hits", "error")},
-                      flush=True)
+                print(
+                    {k: r.get(k) for k in ("scene", "policy", "objects", "picked", "attempts", "hits", "error")},
+                    flush=True,
+                )
     results = [json.loads(p.read_text()) for p in sorted(args.output.glob("*_*.json"))]
-    lines = ["| policy | scenes | objects | picked | cleared scenes | attempts | approach hits | abstentions |",
-             "|" + " --- |" * 8]
+    lines = [
+        "| policy | scenes | objects | picked | cleared scenes | attempts | approach hits | abstentions |",
+        "|" + " --- |" * 8,
+    ]
     for policy in ("map", "none"):
         rs = [r for r in results if r["policy"] == policy and "error" not in r]
         if rs:
-            lines.append(f"| {policy} | {len(rs)} | {sum(r['objects'] for r in rs)} | {sum(r['picked'] for r in rs)} | "
-                         f"{sum(r['picked'] == r['objects'] for r in rs)} | {sum(r['attempts'] for r in rs)} | "
-                         f"{sum(r['hits'] for r in rs)} | {sum(r['abstained'] for r in rs)} |")
+            lines.append(
+                f"| {policy} | {len(rs)} | {sum(r['objects'] for r in rs)} | {sum(r['picked'] for r in rs)} | "
+                f"{sum(r['picked'] == r['objects'] for r in rs)} | {sum(r['attempts'] for r in rs)} | "
+                f"{sum(r['hits'] for r in rs)} | {sum(r['abstained'] for r in rs)} |"
+            )
     (args.output / "summary.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
 

@@ -93,21 +93,38 @@ def run_scene(index, family, cfg, args):
     state = scene.snapshot()  # execution starts from the scene as it is after the observation (pushed, if dynamic)
     target_cloud = voxel_down(np.concatenate(target_xyz), 0.002)
     other_cloud = voxel_down(np.concatenate(other_xyz), 0.002)
-    row = dict(index=index, **info, pick_place=args.pick_place, dynamic=args.dynamic,
-               target_pixels_first_last=[pixels[0], pixels[-1]],
-               target_visible_frames=int(np.sum(np.array(pixels) > 50)),
-               target_points=len(target_cloud), other_points=len(other_cloud))
+    row = dict(
+        index=index,
+        **info,
+        pick_place=args.pick_place,
+        dynamic=args.dynamic,
+        target_pixels_first_last=[pixels[0], pixels[-1]],
+        target_visible_frames=int(np.sum(np.array(pixels) > 50)),
+        target_points=len(target_cloud),
+        other_points=len(other_cloud),
+    )
     if len(target_cloud) < 100:  # GraspGenX needs at least 100 object points
         row.update(status="target barely observed (< 100 points)")
         scene.close()
         return row, shots, None, None
 
     g = cfg["graspgenx"]
-    out = graspgenx.generate({"target": target_cloud}, python=g["python"], gripper=g["gripper"], planner=g["planner"],
-                             num_grasps=g["num_grasps"], topk=g["topk"], seed=index, threads=args.threads)["target"]
+    out = graspgenx.generate(
+        {"target": target_cloud},
+        python=g["python"],
+        gripper=g["gripper"],
+        planner=g["planner"],
+        num_grasps=g["num_grasps"],
+        topk=g["topk"],
+        seed=index,
+        threads=args.threads,
+    )["target"]
     candidates, conf = out["poses"], out["conf"]
-    row.update(graspgenx_seconds=round(out["seconds"], 2), candidates=len(candidates),
-               best_conf=float(conf[0]) if len(conf) else None)
+    row.update(
+        graspgenx_seconds=round(out["seconds"], 2),
+        candidates=len(candidates),
+        best_conf=float(conf[0]) if len(conf) else None,
+    )
     if not len(candidates):
         row.update(status="no grasps")
         scene.close()
@@ -123,21 +140,30 @@ def run_scene(index, family, cfg, args):
     true_clear = np.array([body.swept_clearance(p, truth_other, e["pregrasp_m"], reach) for p in candidates])
     feasible = map_clear >= e["margin_m"]
     chosen = int(np.flatnonzero(feasible)[0]) if feasible.any() else None
-    row.update(map_feasible=int(feasible.sum()), true_feasible=int((true_clear >= 0).sum()),
-               false_free=int((feasible & (true_clear < 0)).sum()),
-               false_blocked=int((~feasible & (true_clear >= e["margin_m"])).sum()),
-               top_true_clearance_mm=round(float(true_clear[0]) * 1000, 1))
+    row.update(
+        map_feasible=int(feasible.sum()),
+        true_feasible=int((true_clear >= 0).sum()),
+        false_free=int((feasible & (true_clear < 0)).sum()),
+        false_blocked=int((~feasible & (true_clear >= e["margin_m"])).sum()),
+        top_true_clearance_mm=round(float(true_clear[0]) * 1000, 1),
+    )
     status = "executed"
     if chosen is None:  # the planner would abstain; still run the least-blocked candidate to exercise physics
         chosen, status = int(np.argmax(map_clear)), "abstain → forced (best observed clearance)"
     retreat = e["shelf_retreat_m"] if fam["approach"] == "front" else None
-    result = scene.execute(state, poses[0], candidates[chosen], cfg,
-                           place=cfg["pick_place"] if args.pick_place else None, retreat=retreat)
-    row.update(status=status, chosen_rank=chosen, chosen_conf=float(conf[chosen]),
-               chosen_map_clearance_mm=round(float(map_clear[chosen]) * 1000, 1),
-               chosen_true_clearance_mm=round(float(true_clear[chosen]) * 1000, 1), **result)
+    result = scene.execute(
+        state, poses[0], candidates[chosen], cfg, place=cfg["pick_place"] if args.pick_place else None, retreat=retreat
+    )
+    row.update(
+        status=status,
+        chosen_rank=chosen,
+        chosen_conf=float(conf[chosen]),
+        chosen_map_clearance_mm=round(float(map_clear[chosen]) * 1000, 1),
+        chosen_true_clearance_mm=round(float(true_clear[chosen]) * 1000, 1),
+        **result,
+    )
     scene.close()
-    return row, shots, target_cloud, candidates[chosen:chosen + 1]
+    return row, shots, target_cloud, candidates[chosen : chosen + 1]
 
 
 def figure(path, shots, cloud, grasp, row):
@@ -199,25 +225,53 @@ def main():
             except Exception as exc:  # keep going: a smoke run reports every family
                 import traceback
 
-                row, shots, cloud, grasp = dict(family=family, index=index, target=None, objects=[],
-                                                status=f"error: {exc!r}"), [], None, None
+                row, shots, cloud, grasp = (
+                    dict(family=family, index=index, target=None, objects=[], status=f"error: {exc!r}"),
+                    [],
+                    None,
+                    None,
+                )
                 (folder / "error.txt").write_text(traceback.format_exc())
             row["seconds"] = round(time.time() - began, 1)
             (folder / "summary.json").write_text(json.dumps(row, indent=1, default=str))
             if shots:
                 figure(folder / "views.png", shots, cloud, grasp, row)
             rows.append(row)
-            print(json.dumps({k: row.get(k) for k in ("family", "index", "target", "status", "candidates",
-                                                      "map_feasible", "true_feasible", "false_free", "lifted",
-                                                      "placed", "approach_contacts", "seconds")}, default=str),
-                  flush=True)
-    lines = ["| family | scene | target | objects | target px first/last | cands | map-feasible | true-feasible | "
-             "false free | status | lifted | placed | approach contacts |", "|" + " --- |" * 13]
+            print(
+                json.dumps(
+                    {
+                        k: row.get(k)
+                        for k in (
+                            "family",
+                            "index",
+                            "target",
+                            "status",
+                            "candidates",
+                            "map_feasible",
+                            "true_feasible",
+                            "false_free",
+                            "lifted",
+                            "placed",
+                            "approach_contacts",
+                            "seconds",
+                        )
+                    },
+                    default=str,
+                ),
+                flush=True,
+            )
+    lines = [
+        "| family | scene | target | objects | target px first/last | cands | map-feasible | true-feasible | "
+        "false free | status | lifted | placed | approach contacts |",
+        "|" + " --- |" * 13,
+    ]
     for r in rows:
-        lines.append(f"| {r['family']}{tag} | {r['index']} | {r.get('target')} | {len(r.get('objects', []))} | "
-                     f"{r.get('target_pixels_first_last')} | {r.get('candidates')} | {r.get('map_feasible')} | "
-                     f"{r.get('true_feasible')} | {r.get('false_free')} | {r['status']} | {r.get('lifted')} | "
-                     f"{r.get('placed')} | {', '.join(r.get('approach_contacts') or []) or '–'} |")
+        lines.append(
+            f"| {r['family']}{tag} | {r['index']} | {r.get('target')} | {len(r.get('objects', []))} | "
+            f"{r.get('target_pixels_first_last')} | {r.get('candidates')} | {r.get('map_feasible')} | "
+            f"{r.get('true_feasible')} | {r.get('false_free')} | {r['status']} | {r.get('lifted')} | "
+            f"{r.get('placed')} | {', '.join(r.get('approach_contacts') or []) or '–'} |"
+        )
     with (output / "smoke.md").open("a") as f:
         f.write("\n".join(lines) + "\n\n")
     print("\n".join(lines))

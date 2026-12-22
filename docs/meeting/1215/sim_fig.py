@@ -24,6 +24,7 @@ EN = False
 def tr(ko, en):
     return en if EN else ko
 
+
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -41,8 +42,11 @@ def capture(index, depth="ideal"):
     baseline = yaml.safe_load(Path(cfg["baseline_config"]).read_text())
     evaluation = yaml.safe_load(Path(cfg["evaluation_config"]).read_text())
     settings = yaml.safe_load(Path(cfg["labels"]).read_text())["settings"]
-    envelope = dict(lo=np.asarray(evaluation["gripper"]["open_envelope_lo_m"]),
-                    hi=np.asarray(evaluation["gripper"]["open_envelope_hi_m"]), margin=evaluation["passage_margin_m"])
+    envelope = dict(
+        lo=np.asarray(evaluation["gripper"]["open_envelope_lo_m"]),
+        hi=np.asarray(evaluation["gripper"]["open_envelope_hi_m"]),
+        margin=evaluation["passage_margin_m"],
+    )
     kept = {}
     sample, noisy, build, assess = sim.sample_scene, S.noisy, S.build_maps, S.assess
 

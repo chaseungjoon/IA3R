@@ -54,10 +54,12 @@ def write_ply(path, cloud):
     for channel, values in zip(("red", "green", "blue"), cloud.rgb.T, strict=True):
         data[channel] = values
     data["roi"] = cloud.inside
-    header = (f"ply\nformat binary_little_endian 1.0\nelement vertex {len(data)}\n"
-              "property float x\nproperty float y\nproperty float z\n"
-              "property uchar red\nproperty uchar green\nproperty uchar blue\n"
-              "property uchar roi\nend_header\n")
+    header = (
+        f"ply\nformat binary_little_endian 1.0\nelement vertex {len(data)}\n"
+        "property float x\nproperty float y\nproperty float z\n"
+        "property uchar red\nproperty uchar green\nproperty uchar blue\n"
+        "property uchar roi\nend_header\n"
+    )
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("wb") as stream:
@@ -67,12 +69,20 @@ def write_ply(path, cloud):
 
 def manifest(output, config, command):
     head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True, check=False)
-    dirty = subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain"], capture_output=True, text=True,
-                           check=False)
+    dirty = subprocess.run(
+        ["git", "-C", str(ROOT), "status", "--porcelain"], capture_output=True, text=True, check=False
+    )
     (Path(output) / "config.resolved.yaml").write_text(yaml.safe_dump(config, sort_keys=False))
-    save_json(Path(output) / "run_manifest.json",
-              dict(command=command, created=datetime.now(UTC).isoformat(), output=str(output),
-                   git_revision=head.stdout.strip() or None, git_dirty=bool(dirty.stdout.strip()),
-                   python=platform.python_version(), platform=platform.platform(),
-                   packages={name: version(name) for name in ("numpy", "scipy", "matplotlib", "droid-fusion",
-                                                              "snu-vgi-ia3r")}))
+    save_json(
+        Path(output) / "run_manifest.json",
+        dict(
+            command=command,
+            created=datetime.now(UTC).isoformat(),
+            output=str(output),
+            git_revision=head.stdout.strip() or None,
+            git_dirty=bool(dirty.stdout.strip()),
+            python=platform.python_version(),
+            platform=platform.platform(),
+            packages={name: version(name) for name in ("numpy", "scipy", "matplotlib", "droid-fusion", "snu-vgi-ia3r")},
+        ),
+    )

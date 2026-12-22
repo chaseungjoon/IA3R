@@ -37,7 +37,7 @@ def _keys(xyz, voxel):
     cells = np.floor(np.asarray(xyz, dtype=float) / voxel).astype(np.int64)
     lo = cells.min(axis=0)
     span = cells.max(axis=0) - lo + 1
-    if np.prod(span.astype(float)) >= 2 ** 62:
+    if np.prod(span.astype(float)) >= 2**62:
         raise ValueError("Voxel grid too large to index; check the workspace bounds")
     return np.ravel_multi_index(tuple((cells - lo).T), tuple(span))
 
@@ -68,8 +68,9 @@ def adaptive_map(xyz, rgb, inside, inner, outer, name, roi=None):
     in_xyz, in_rgb = downsample(xyz[inside], rgb[inside], inner)
     out_xyz, out_rgb = downsample(xyz[~inside], rgb[~inside], outer)
     flags = np.concatenate((np.ones(len(in_xyz), bool), np.zeros(len(out_xyz), bool)))
-    return SparseMap(name, np.concatenate((in_xyz, out_xyz)), np.concatenate((in_rgb, out_rgb)), flags,
-                     inner, outer, roi)
+    return SparseMap(
+        name, np.concatenate((in_xyz, out_xyz)), np.concatenate((in_rgb, out_rgb)), flags, inner, outer, roi
+    )
 
 
 def solve_outer(xyz, inside, target, inner, max_outer, tolerance, iterations=40, counter=None):
@@ -101,8 +102,15 @@ def solve_outer(xyz, inside, target, inner, max_outer, tolerance, iterations=40,
             lo, hi = (mid, hi) if n > target else (lo, mid)
     outer, n = min(candidates, key=lambda c: abs(c[1] - target))
     error = (n - target) / target
-    return dict(inner_voxel_m=inner, outer_voxel_m=float(outer), points=int(n), points_inside=n_in,
-                relative_error=float(error), feasible=bool(abs(error) <= tolerance), search=log)
+    return dict(
+        inner_voxel_m=inner,
+        outer_voxel_m=float(outer),
+        points=int(n),
+        points_inside=n_in,
+        relative_error=float(error),
+        feasible=bool(abs(error) <= tolerance),
+        search=log,
+    )
 
 
 def choose_voxels(xyz, insides, target, candidates, max_outer, tolerance, counter=None):
@@ -112,8 +120,10 @@ def choose_voxels(xyz, insides, target, candidates, max_outer, tolerance, counte
     """
     tried = []
     for inner in candidates:
-        solutions = {name: solve_outer(xyz, inside, target, inner, max_outer, tolerance, counter=counter)
-                     for name, inside in insides.items()}
+        solutions = {
+            name: solve_outer(xyz, inside, target, inner, max_outer, tolerance, counter=counter)
+            for name, inside in insides.items()
+        }
         tried.append(solutions)
         if all(s["feasible"] for s in solutions.values()):
             return inner, solutions, tried

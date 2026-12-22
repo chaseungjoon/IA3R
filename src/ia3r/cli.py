@@ -24,8 +24,13 @@ def _parser():
         sub.add_argument("--config", type=Path, default=Path("configs/clvr.yaml"))
         sub.add_argument("--frames-run", type=Path, help="Baseline run directory with frames/ and camera_poses.npz")
         sub.add_argument("--output", type=Path, help="Output root; each command writes <output>/<command>[_NN]")
-        sub.add_argument("--manual-box", type=float, nargs=6, metavar=("XMIN", "YMIN", "ZMIN", "XMAX", "YMAX", "ZMAX"),
-                         help="Override roi.manual_box_m (meters, robot base frame)")
+        sub.add_argument(
+            "--manual-box",
+            type=float,
+            nargs=6,
+            metavar=("XMIN", "YMIN", "ZMIN", "XMAX", "YMAX", "ZMAX"),
+            help="Override roi.manual_box_m (meters, robot base frame)",
+        )
     return parser
 
 
@@ -37,8 +42,12 @@ def main(argv=None):
         config = cfg.load(args.config, args.frames_run, args.output, args.manual_box)
         from . import experiment, memory
 
-        handlers = {"roi-preview": experiment.roi_preview, "memory": memory.run_all,
-                    "reproduce": experiment.reproduce, "compare": experiment.compare}
+        handlers = {
+            "roi-preview": experiment.roi_preview,
+            "memory": memory.run_all,
+            "reproduce": experiment.reproduce,
+            "compare": experiment.compare,
+        }
         output, result = handlers[args.command](config, command)
     except (ValueError, OSError, KeyError) as ex:
         print(f"ia3r {args.command}: {ex}", file=sys.stderr)
