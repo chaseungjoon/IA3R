@@ -1,8 +1,8 @@
 # SNU-VGI 연구 계획
 
 - **주제** · Interaction-Adaptive 3D Representation
-- **기준** · 12/22 갱신 · 회의 피드백(더 어려운 시나리오, GraspGenX, YCB) 조사와 준비: YCB 78개 MuJoCo 자산, GraspGenX CPU 추론 연결, 4개 장면군 + 2개 수식어 생성기와 스모크(§10). 12/14 · 지도 계획 기권 원인 진단(ideal 깊이 렌더링 오류, 패드 접촉 판정의 한쪽 시점 문제), 판정·예산·자유 공간 검사 GPU 이전, 새 seed 400장면에서 균일 vs ROI 파지 성공률(§8.3 7단계). 12/13 · 정답 형상을 아는 MuJoCo 시뮬레이션 60장면에서 균일 vs ROI의 그립 근처 형상·판정과 물리 파지 성공률 비교(§8.3 6단계). 12/12 · 작업공간을 로봇 도달 구로 바꿔 시나리오 A 기준선 재생성, 39개 에피소드 표 작성, 창 불일치 10건 재실행, 고정 평가 영역 확정, 같은 예산의 ROI 비교와 held-out 재선정, 판정 테스트 진단과 입력 정리(§8.3). 12/11 · 시나리오 A 데이터 확보와 균일 지도 기준선. 12/10 · DROID 11개 에피소드 실험, 지도교수 피드백, 공개 DROID 태스크·갤러리 조사
-- **다음 검증** · 12/22 회의 피드백에 따라 YCB 물체로 clutter·선반·통·얇은 물체 장면군과 pick and place·dynamic 수식어를 만들고, GraspGenX 후보에서 균일 5 mm 지도가 판정을 틀리는 장면군을 찾는다(§10). 보이지 않은 면을 다루는 판정(§8.3 9단계)
+- **기준** · 12/22 갱신 · GPU 본 실험(§10.7): YCB 4 장면군 400장면에서 GraspGenX 후보 + 판정 규칙 R0/R1/R2 + 같은 budget의 균일 vs ROI 지도, dynamic 120장면, pick and place 60장면, bin 후보 재실행, 깊이 보정, 연속 집기. 같은 날 앞서 · 회의 피드백(더 어려운 시나리오, GraspGenX, YCB) 조사와 준비: YCB 78개 MuJoCo 자산, GraspGenX 추론 연결, 4개 장면군 + 2개 수식어 생성기와 스모크(§10.1–10.6). 12/14 · 지도 계획 기권 원인 진단(ideal 깊이 렌더링 오류, 패드 접촉 판정의 한쪽 시점 문제), 판정·예산·자유 공간 검사 GPU 이전, 새 seed 400장면에서 균일 vs ROI 파지 성공률(§8.3 7단계). 12/13 · 정답 형상을 아는 MuJoCo 시뮬레이션 60장면에서 균일 vs ROI의 그립 근처 형상·판정과 물리 파지 성공률 비교(§8.3 6단계). 12/12 · 작업공간을 로봇 도달 구로 바꿔 시나리오 A 기준선 재생성, 39개 에피소드 표 작성, 창 불일치 10건 재실행, 고정 평가 영역 확정, 같은 예산의 ROI 비교와 held-out 재선정, 판정 테스트 진단과 입력 정리(§8.3). 12/11 · 시나리오 A 데이터 확보와 균일 지도 기준선. 12/10 · DROID 11개 에피소드 실험, 지도교수 피드백, 공개 DROID 태스크·갤러리 조사
+- **다음 검증** · 해상도가 드러나는 planner(깊이 보정 · clearance를 쓰는 선택)로 thin 장면 수를 늘려 재측정한다. R2 기권 시 후보 방향에서 다시 관측(active view)한다. SAM 2 분할, dynamic 추적(FoundationPose)(§10.7)
 - **원본** · [SNU-VGI Notion](https://app.notion.com/p/4149b1a4c721800c9531fdce1993828d?pvs=204)
 
 ## 1. 목표와 가져갈 자료
@@ -438,8 +438,8 @@ C와 D는 **실제로 실행된 미래 궤적**으로 만든 `오프라인 oracl
 | --- | --- | --- |
 | YCB 메시 | `data/sim/ycb` (0.85 GiB) | 공식 색인 103개 중 google_16k 스캔이 있는 78개. 25개(감자칩 통, 와인잔, 열쇠, 작은 클램프, 타이머 등)는 어떤 해상도의 메시도 공개되어 있지 않다. `scripts/download_ycb.py` |
 | MuJoCo 자산 | `data/sim/ycb_mj` | 물체마다 CoACD 볼록 조각(최대 32), 1 mm 정답 표면, 크기·질량·모양 태그. 78개 CPU 변환에 6 workers로 약 15분, 피크 2.8 GB. `scripts/prepare_ycb_assets.py` |
-| GraspGenX | `external/GraspGenX` (commit `16349a5`) | 코드, 체크포인트(생성기 1.2 GB + 판별기 0.48 GB, NVIDIA Open Model License), 그리퍼 설명(robotiq_2f_85 포함). 전용 Python 3.12 + CPU PyTorch 환경. `scripts/setup_graspgenx.sh` |
-| 연결 코드 | `scripts/graspgenx_cpu.py`, `ia3r.graspgenx` | CPU 추론(`.cuda()`를 무효화, PTv3가 순수 PyTorch라 가능). 물체당 0.7–0.8 s, RSS 2.6 GB. GraspGenX 그립 좌표(+z 접근, +x 닫힘)를 플랜지 좌표로: T_flange_G = [Rz(−90°) · (0, 0, 13.3 mm)] (컴파일된 장면에서 base 위치 측정). |
+| GraspGenX | `external/GraspGenX` (commit `16349a5`) | 코드, 체크포인트(생성기 1.2 GB + 판별기 0.48 GB, NVIDIA Open Model License), 그리퍼 설명(robotiq_2f_85 포함). 전용 Python 3.12 + PyTorch 환경(CPU, 또는 `--cuda`로 CUDA 13.0). `scripts/setup_graspgenx.sh` |
+| 연결 코드 | `scripts/graspgenx_infer.py`, `ia3r.graspgenx` | CPU 추론(`.cuda()`를 무효화, PTv3가 순수 PyTorch라 가능)은 물체당 0.7–0.8 s, RSS 2.6 GB. CUDA 서버(`--serve`, `ia3r.graspgenx.Server/Client`)는 1000 grasps 0.22 s. GraspGenX 그립 좌표(+z 접근, +x 닫힘)를 플랜지 좌표로: T_flange_G = [Rz(−90°) · (0, 0, 13.3 mm)] (컴파일된 장면에서 base 위치 측정). |
 
 **GraspGenX 요약.** NVIDIA·Princeton, CVPR 2026. 입력은 분할된 **물체** 점군(부분 관측 가능), 출력은 6-DoF 그립 pose와 판별기 점수다. 그리퍼마다 따로 학습한 GraspGen과 달리 그리퍼의 swept volume을 조건으로 하나의 모델이 새 그리퍼까지 다룬다. 기본 planner는 GraspMoE(diffusion 후보 ∪ OBB 위에서 내려 잡는 후보, 판별기로 정렬)다. 장면 충돌은 고려하지 않으므로 별도의 충돌 검사가 필요하다. 아래 스모크에서 신뢰도 1위 후보가 탁자나 이웃을 뚫는 경우가 그 예다. 같은 저자들의 [FetchBench](https://arxiv.org/abs/2406.11793)(선반·서랍·바구니 6천 과제, Isaac Sim·GPU)에서 GraspGen은 Contact-GraspNet·M2T2보다 높았다.
 
@@ -502,4 +502,124 @@ C와 D는 **실제로 실행된 미래 궤적**으로 만든 `오프라인 oracl
 3. 분할을 SAM 2로 바꾸고(정답 대비 차이), dynamic에서 추적 후 지도·ROI를 갱신하는 경우와 갱신하지 않는 경우를 비교한다.
 4. 실제 로봇 재현이 필요하면 [SceneReplica](https://irvlutd.github.io/SceneReplica/)(YCB 16종·20장면 pick and place)의 배치를 그대로 쓰고, 선반·clutter 실험의 기준 데이터로 [GraspClutter6D](https://arxiv.org/abs/2504.06866)(장면당 14.1개, 가림 62.6%, 통·선반·탁자)를 검토한다. 선반 생성 방식은 [FetchBot](https://pku-epic.github.io/FetchBot)의 voxel 기반 생성기와 비교한다.
 
-재현은 `bash scripts/setup_assets.sh ycb`, `bash scripts/setup_assets.sh graspgenx`, `uv run --group sim python scripts/scenario_smoke.py --family all --scenes 2`(그리고 `--pick-place --dynamic`)이다. GPU는 쓰지 않는다. MuJoCo 렌더도 OSMesa 소프트웨어 렌더다.
+스모크 재현은 `bash scripts/setup_assets.sh ycb`, `bash scripts/setup_assets.sh graspgenx`, `uv run --group sim python scripts/scenario_smoke.py --family all --scenes 2`(그리고 `--pick-place --dynamic`)이다. 스모크 당시에는 GPU를 쓰지 않았다(OSMesa, CPU PyTorch). 1–2단계는 §10.7에서 GPU로 수행했다.
+
+### 10.7 GPU 본 실험 · 400장면 (12/22)
+
+**구성.** `scripts/harder_study.py`(설정 `configs/harder_scenarios.yaml`의 `study`). 장면군마다 평가 장면 100개(seed 색인 100–199)에 ideal·stereo 깊이를 둘 다 돌렸다. 규칙과 임계값은 겹치지 않는 calibration 장면(색인 0–19)에서 정했다. EGL 렌더링을 쓰고, GraspGenX는 CUDA 서버 1개(`scripts/graspgenx_infer.py --serve`, 1000 grasps 0.22 s)로 돌렸다. clearance·안 본 공간·voxel budget은 torch(`ia3r.gpu.swept_unknown` 추가)로 계산했다. SGBM은 CPU에 남겼다(CUDA matcher는 depth가 달라 DROID parity가 깨진다). worker 4개로 장면당 약 10 s, 400장면에 약 66분이 걸렸다.
+
+1. **관측** · target 쪽으로 손목 12 frames(35 → 12 cm). 분할은 정답 segmentation이다. 그리퍼 pixel은 버리고, 시나리오 A의 see-through 정리를 적용했다.
+2. **후보** · target 점군(2 mm)에 GraspGenX 1000 + OBB 50을 낸다. 접근 cone(clutter·thin 60°, shelf 45°, bin 35°) 안에서 신뢰도 상위 100개를 남긴다.
+3. **지도** · 같은 point budget(균일 5 mm 기준, median ideal 16.7k / stereo 18.1k)으로 다섯 가지를 만든다.
+    - 균일 5 mm
+    - 접촉 ROI: 균일 R2를 통과한 상위 10 후보의 pad box + 2 cm. 안은 2 mm, 밖은 median 6.0 mm다.
+    - 옮긴 ROI: 접촉 ROI를 12 cm 옮긴 control
+    - 접근 ROI: 상위 3 후보의 open-gripper 외곽을 25 cm 진입 동안 쓸고 1 cm 키운 것. 밖은 6.7 mm다.
+    - 2 mm reference: budget 밖, 약 3× points
+4. **규칙** · 후보의 25 cm 직선 진입 swept clearance로 판정한다.
+    - R0: non-target ≥ 2 mm
+    - R1: 지지면(table / shelf_bottom / bin_bottom)만 ≥ −5 mm
+    - R2: R1이면서, swept volume 중 어떤 view도 보지 못한 비율이 τ = 0.4 이하
+5. **선택·실행** · 통과 후보 중 신뢰도 1위를 고른다(없으면 기권 = 실패). 비교 대상으로 정답 표면 R0/R1과 판정 없음(신뢰도 1위)을 함께 둔다. 실행은 physics로 한다: 25 cm 진입 → 닫기 → 들기(shelf는 3 cm 들고 20 cm 빼기). lifted는 두 pad가 target에 닿은 채 8 cm 이상 옮겨진 경우다.
+
+**calibration에서 고친 것.** 원인은 calibration 장면에서 진단하고, 평가 장면에서는 한 번만 쟀다.
+
+- **배경 pixel**
+    - 원인: 물체가 없어 depth가 없는 배경 pixel 때문에, 그 ray가 지나는 공간까지 "안 봄"이 됐다.
+    - 수정: 2.5 m 안에 표면이 없는 pixel은 2.5 m까지 free로 본다. 실제 방에서는 바닥과 벽이 보이기 때문이다.
+- **판정 밖 이동**
+    - 원인: 마지막 10 cm만 판정하고 관측 시작점 → pregrasp 이동은 판정하지 않아서, 정답 planner도 shelf에서 45% 부딪혔다.
+    - 수정: 진입 시작이 모든 고정물 밖이 되는 25 cm 직선 전체를 판정하고 그대로 실행한다.
+    - 효과: 정답 planner의 hit가 shelf 16%, clutter·bin 0이 됐다.
+- **R2 임계값**
+    - 처음 쓴 1 cm³ 고정 상한은 정상 후보도 대부분 막았다.
+    - 비율 τ로 바꿔 calibration 148쌍에서 정했다(`scripts/calibrate_unseen.py`). 기준은 4 장면군을 합쳐 "고른 후보가 정답에서 충돌 없음"이 최대인 값이다.
+    - 25 cm 진입 기준으로 τ = 0.4다. 처음 본 실험을 10 cm 진입 기준의 0.6으로 시작했다가 중단하고 0.4로 처음부터 다시 돌렸다. 이제 scene마다 τ를 기록한다.
+    - 안 본 공간을 종류별로 나누면 판정을 바꾸는 것은 "시야 밖" 공간뿐이다. 손가락 뒤나 depth 없는 곳, 다른 물체 뒤는 판정을 바꾸지 않았다.
+
+**결과(400장면, 4 장면군 합계).** lifted 비율이며 기권은 실패로 센다. hit는 접근 중 target·지지면 외의 물체나 고정물에 닿은 경우다.
+
+| planner | lifted ideal | hit ideal | lifted stereo | hit stereo |
+| --- | ---: | ---: | ---: | ---: |
+| GraspGenX 1위 (판정 없음) | 0.27 | 0.58 | 0.23 | 0.58 |
+| 균일 5 mm · R0 | 0.42 | 0.12 | 0.28 | 0.18 |
+| 균일 5 mm · R1 | 0.46 | 0.12 | 0.38 | 0.18 |
+| 균일 5 mm · R2 | 0.43 | 0.05 | 0.34 | 0.04 |
+| 접촉 ROI · R2 | 0.43 | 0.06 | 0.34 | 0.04 |
+| 정답 표면 · R1 | 0.48 | 0.03 | 0.45 | 0.03 |
+
+- **GraspGenX 단독은 장면에서 쓸 수 없다.** 판정을 붙이면 paired로 균일 R1만 lifted 88장면, 판정 없음만 lifted 12장면이다(ideal, p < 0.001). 판정이 가장 큰 효과다.
+- **규칙이 해상도보다 크다.**
+    - R1은 thin에서 0.61 → 0.73(ideal), 0.42 → 0.71(stereo)이다.
+    - R2는 shelf hit를 41% → 16%(ideal), 53% → 10%(stereo)로 줄인다. 주로 shelf_top 충돌이 28 → 8로 줄었다.
+    - 대신 R2는 기권이 늘어(shelf 19% → 37%) 전체 lifted는 약간 낮다. 안전과 기권의 trade-off다.
+- **같은 budget의 ROI는 판정은 고치지만 선택은 거의 바꾸지 않는다.**
+    - 거짓 free 후보(지도는 통과, 정답은 실패)
+        - 균일: 2.6% / 1.7% (ideal / stereo)
+        - 접촉 ROI: 0.9% / 0.8%. thin에서는 7.7% → 1.8%다.
+        - 접근 ROI: 1.0% / 0.8%
+        - 옮긴 ROI: 2.6% / 1.8% (= 균일)
+    - 옮긴 ROI가 균일과 같으므로 12/15처럼 위치 효과다.
+    - 고른 후보는 80% 같고, lifted paired는 접촉 ROI만 8장면, 균일만 6장면이다(p = 0.79). thin만 보면 8 vs 5, 접근 ROI 9 vs 4, 2 mm 8 vs 3이다. 방향은 일관되지만 유의하지 않다.
+    - 신뢰도 1위 통과 후보는 대개 여유가 크다. 해상도로 판정이 바뀌는 후보는 여유가 수 mm인 쪽에 몰려 있다.
+- **stereo** · 정답 표면 R1이 균일 R1보다 37 vs 9장면 더 lifted였다(p < 0.001). 원인은 clearance 오차다(median: ideal 0.7 mm, stereo 3.7 mm).
+- **장면군별 병목**
+    - bin: 신뢰도 상위 100 안에 정답 가능 후보가 없는 장면이 55/97이다. calibration에서 4000개를 생성하면 cone 안 전체에는 14/17 장면에 가능한 후보가 있지만, 상위 100에는 7/17뿐이다. 신뢰도가 통 벽을 모르기 때문이다.
+    - shelf: 안 본 공간에 더해, 앞면만 보인 점군에서 GraspGenX가 얕은 grasp를 낸다. pad가 곡면 앞에서 닫힌다.
+    - cone을 없애고 상위 100을 쓰면 정답 가능 후보가 0인 장면이 clutter 8 → 41, shelf 26 → 75로 늘어난다.
+
+**dynamic(장면군당 30, 평가 색인 100–129).** 12 frames 중 6번째에 target을 탁자 면에서 3–8 cm 밀고 ±30° 돌린 뒤 settle한다. 두 정책을 비교했다. stale은 12 frames를 모두 누적하고(옛 위치의 유령 점 포함), update는 민 뒤 6 frames만 쓴다(이동 감지 후 지도를 다시 시작하는 경우의 상한).
+
+| lifted (120장면) | ideal stale | ideal update | stereo stale | stereo update |
+| --- | ---: | ---: | ---: | ---: |
+| 판정 없음 | 0.11 | 0.23 | 0.13 | 0.26 |
+| 균일 R1 | 0.24 | 0.47 | 0.22 | 0.38 |
+| 균일 R2 | 0.23 | 0.32 | 0.21 | 0.15 |
+| 접촉 ROI R2 | 0.24 | 0.31 | 0.19 | 0.12 |
+| 정답 표면 R1 | 0.28 | 0.49 | 0.21 | 0.45 |
+
+- **stale에서는 후보부터 틀린다.** target 점군에 옛 위치의 점이 섞여 GraspGenX가 두 위치 사이를 잡는다. 그래서 정답 표면으로 판정해도 0.28이다. 균일 R1 기준으로 update만 lifted 31장면, stale만 4장면이다(ideal, p < 0.001; stereo 24 vs 4).
+- **update는 view가 6개뿐이다.** 안 본 공간이 늘어 R2 기권이 많아진다(stereo update R2 0.15). 버리기만 해서는 부족하다. 이동 뒤 다시 관측하거나, 추적(FoundationPose)으로 옛 frame의 target 점을 옮겨 써야 한다.
+- 1장면(bin_dyn_124)은 처음에 오류가 났다. GraspGenX가 이상점을 걸러 100점 미만이 됐기 때문이다. "관측 부족"으로 처리하도록 고친 뒤 다시 돌려 120장면을 모두 썼다.
+
+**pick and place(clutter·thin 각 30).** 들어 올린 뒤 30 cm 높이로 옮겨 쟁반(16 × 16 cm) 위에서 놓는다. 놓는 경로는 판정하지 않는다.
+
+- 쟁반에 놓인 비율(ideal): 판정 없음 12/60, 균일 R2 25/60, 접촉 ROI R2 25/60, 정답 표면 R1 24/60이다.
+- 들어 올린 뒤 놓기까지 성공한 비율(균일 R2): clutter 13/15, thin 12/20이다. 가장자리를 집은 납작한 물체는 운반 중 미끄러진다. 얇은 물체는 집기보다 들고 있기가 병목이다.
+
+**추가 방향 1 · bin에서 모든 cone 후보 판정.** 같은 100장면에서 4000개를 생성하고, cone 안 전체(평균 514개)를 판정했다(`--num-grasps 4000 --keep -1`).
+
+- 정답 가능 후보가 없는 장면이 55/97 → 36/97로 줄었다(stereo 44 → 21).
+- lifted(ideal)는 판정이 있는 모든 planner에서 올랐다.
+    - 균일 R1: 26 → 33 (8 vs 1, p = 0.04)
+    - 균일 R2: 22 → 29 (7 vs 0, p = 0.02)
+    - 정답 표면 R1: 24 → 32
+- 신뢰도 낮은 후보까지 보므로 R1의 hit는 3 → 12로 늘었다. R2는 5로 억제한다.
+- 남은 병목은 grasp 품질이다(lifted 0.33). **bin은 상위-100 컷을 없애는 것을 기본으로 한다.**
+
+**추가 방향 2 · 깊이 보정(`--deep`, 장면군당 50).** 고른 후보를 접근 방향으로 +1/2/3 cm 밀어 보고, 지도에서 연속으로 통과하는 가장 깊은 것을 실행한다. 가설은 "해상도는 여유 수 mm인 결정에서만 차이를 낸다"이다.
+
+- **thin**
+    - 균일 5 mm는 정답(2.3 mm)보다 깊이 넣는다(3.2 mm; stereo 4.3 vs 1.3 mm).
+    - 접촉 ROI는 정답과 같은 깊이를 고른다(2.3 mm). 깊은 후보의 거짓 free는 3.9% → 0.7%다.
+    - lifted는 0.76 → 0.82이고 paired 4 vs 1이다(n = 50, 유의하지 않음). **해상도가 결정을 바꾸는 첫 경우다.**
+- **shelf**
+    - 깊이 보정 자체가 효과가 있다. 정답 표면 0.34 → 0.42, stereo 균일 0.16 → 0.26이다.
+    - 지도 사이에는 차이가 없다. 앞면만 보인 점군에서 나온 얕은 grasp를 고치는 효과다.
+- **clutter** · 효과가 없다.
+- 사전 확인으로 calibration 장면에서 정답 가능 후보를 실제로 실행해 봤다. shelf 0.52 → 0.62, clutter 0.71 → 0.78, bin 0.34 → 0.29였다.
+
+**추가 방향 3 · 여러 물체 연속 집기(`scripts/clear_table.py`, clutter 20장면, 149개).** 매 시도마다 남은 물체 중 가장 높은 것을 고른다(pile 위부터). 12 frames를 다시 관측하고 GraspGenX → 균일 R2 판정 → 실행한다. 들린 물체는 장면에서 뺀다. 시도는 물체 수 + 3번까지다.
+
+| | 균일 R2 | 판정 없음 |
+| --- | --- | --- |
+| 치운 물체 | 91/149 | 77/149 |
+| 실행당 lifted | 0.47 | 0.37 |
+| 접근 중 hit | 3 | 79 |
+| 다 치운 장면 | 1/20 | – |
+| 장면별로 더 많이 치움 | 11 | 6 (같음 3, p = 0.33) |
+
+- 실패는 큰 상자와 캔에 몰려 있다(wood block, pudding box, cracker box, 캔). 85 mm 그리퍼의 한계이기도 하고, GraspGenX 후보 품질 문제이기도 하다.
+- 처음 실행에서는 `YcbScene.execute`가 lift를 항상 첫 target 기준으로 쟀다. 그래서 9/149가 나왔다. `set_target`을 추가하고 다시 돌렸다. 단일 target인 본 실험·dynamic·pick and place에는 영향이 없다.
+
+회의 자료는 [docs/meeting/1222](docs/meeting/1222/)에 있다(`meeting.html` → `IA3R_1222.pdf`, 그림 스크립트, `numbers.md`).

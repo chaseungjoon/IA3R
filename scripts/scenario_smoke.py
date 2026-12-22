@@ -1,11 +1,13 @@
-"""Smoke test of the harder YCB scenarios end to end (configs/harder_scenarios.yaml; PLAN.md §10), CPU only.
+"""Smoke test of the harder YCB scenarios end to end (configs/harder_scenarios.yaml; PLAN.md §10). Rendering follows
+the config (`render.gl`: egl on the GPU, osmesa on the CPU); GraspGenX runs on the CPU here (scripts/harder_study.py
+is the full GPU study).
 
 Per scene:
 1. scene      sample and settle a family (clutter / shelf / bin / thin), optionally with a tray (--pick-place)
-2. observe    wrist frames toward the target (OSMesa software rendering: RGB, ideal axial depth, segmentation);
+2. observe    wrist frames toward the target (RGB, ideal axial depth, segmentation);
               --dynamic pushes the target halfway through, so the early frames show where it was
 3. clouds     fused base-frame points at 2 mm: target (from segmentation: oracle masks) and everything else
-4. grasps     GraspGenX (scripts/graspgenx_cpu.py, robotiq_2f_85) on the target cloud → flange poses
+4. grasps     GraspGenX (scripts/graspgenx_infer.py, robotiq_2f_85) on the target cloud → flange poses
 5. check      straight-approach swept clearance of each candidate (open-gripper hull boxes, as in scenario A) to
               the observed non-target points (what a planner sees) and to the true non-target surfaces
 6. execute    the most confident candidate with observed clearance ≥ margin, in physics (if none: the planner

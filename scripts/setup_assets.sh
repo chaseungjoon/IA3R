@@ -11,7 +11,8 @@ Usage: bash scripts/setup_assets.sh <asset>
                        Git LFS files are left as pointers.
   ycb                  Download the YCB meshes into data/sim/ycb (~0.85 GiB) and convert them to
                        MuJoCo assets in data/sim/ycb_mj (CoACD, CPU, ~15 min with 6 workers).
-  graspgenx            GraspGenX (pinned) with CPU PyTorch and its checkpoints in external/GraspGenX.
+  graspgenx            GraspGenX (pinned) with CUDA PyTorch and its checkpoints in external/GraspGenX
+                       (setup_graspgenx.sh without --cuda for a CPU-only machine).
 
 Requires Git and GNU mv. Existing checkouts are kept at their current revisions.
 EOF
@@ -90,6 +91,6 @@ case "$1" in
         uv run --locked --group sim python scripts/prepare_ycb_assets.py --jobs 6
         ;;
     graspgenx)
-        bash scripts/setup_graspgenx.sh
+        bash scripts/setup_graspgenx.sh --cuda
         ;;
 esac

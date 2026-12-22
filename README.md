@@ -9,7 +9,7 @@ a region of interest, using DROID wrist-camera recordings and MuJoCo grasping sc
 | Resource | What it covers |
 | --- | --- |
 | [Research plan](PLAN.md) | Study design, related work and next steps (Korean) |
-| [Harder scenarios](PLAN.md#10-더-어려운-시나리오--1222-회의-피드백) | 12/22 feedback: YCB clutter, shelf, bin and thin-object scenes, pick and place, dynamic targets, GraspGenX candidates (PLAN.md §10) |
+| [Harder scenarios](PLAN.md#10-더-어려운-시나리오--1222-회의-피드백) | 12/22 feedback: YCB clutter, shelf, bin and thin-object scenes, pick and place, dynamic targets, GraspGenX candidates, uniform vs ROI maps on 400 scenes (PLAN.md §10; meeting slides [docs/meeting/1222](docs/meeting/1222/IA3R_1222.pdf)) |
 | [December 15 meeting report](docs/meeting/1215/IA3R_1215_v2.pdf) | Scenario A in DROID and simulation. [HTML version](docs/meeting/1215/meeting_v2.html) |
 | [December 8 meeting report](docs/meeting/1208/IA3R_meeting_1208.pdf) | The CLVR and multi-episode wrist mapping experiments |
 | [Experiment guide](docs/EXPERIMENTS.md) | Data setup, reproduction commands, methods and outputs |
@@ -48,10 +48,17 @@ pass its path to `ia3r compare --frames-run`.
 | MuJoCo simulation | `bash scripts/setup_assets.sh menagerie` | `data/sim/menagerie/` |
 | Baseline source references | `bash scripts/setup_assets.sh baseline-references` | `baseline/external/` |
 | YCB objects for the harder scenarios | `bash scripts/setup_assets.sh ycb` | `data/sim/ycb/` (0.85 GiB), `data/sim/ycb_mj/` |
-| GraspGenX (CPU) with checkpoints | `bash scripts/setup_assets.sh graspgenx` | `external/GraspGenX/` (own venv, ~3 GiB incl. checkpoints) |
+| GraspGenX (CUDA) with checkpoints | `bash scripts/setup_assets.sh graspgenx` | `external/GraspGenX/` (own venv, ~6 GiB incl. checkpoints and CUDA PyTorch) |
 
-The harder-scenario smoke test runs on the CPU only (OSMesa rendering, CPU PyTorch for GraspGenX):
-`MUJOCO_GL=osmesa uv run --group sim python scripts/scenario_smoke.py --family all --scenes 2`.
+The harder-scenario study renders with EGL and runs GraspGenX (one server process) and the clearance, free-space and
+voxel-budget checks on the GPU; SGBM stays on the CPU:
+`uv run --group sim --group gpu python scripts/harder_study.py --start 100 --scenes 100 --jobs 4` (≈10 s per scene on an
+RTX 5070 with 4 workers; `--dynamic`, `--pick-place` for the modifiers). The rule-R2 threshold is calibrated on separate
+scenes with `scripts/calibrate_unseen.py`. Follow-ups: `scripts/candidate_budget.py` (GraspGenX samples vs feasible
+candidates), `harder_study.py --deep` (insertion depth the map allows), `--num-grasps 4000 --keep -1` (every
+candidate in the approach cone) and `scripts/clear_table.py` (clear a clutter scene object by object). The 12/22 meeting
+figures and numbers are rebuilt by the scripts in docs/meeting/1222. For a CPU-only machine set `render: {gl: osmesa}`
+in configs/harder_scenarios.yaml and use `scripts/scenario_smoke.py` (GraspGenX with `--device cpu`).
 
 Git ignores downloaded inputs, caches and generated runs. The [experiment guide](docs/EXPERIMENTS.md)
 covers the optional simulation dependencies and how to regenerate results from the tracked configs.

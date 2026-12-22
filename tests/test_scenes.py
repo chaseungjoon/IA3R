@@ -76,3 +76,29 @@ def test_sim_spec_refactor_compiles():
     ee = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "ee")
     local = (data.site_xpos[pinch] - data.xpos[ee]) @ data.xmat[ee].reshape(3, 3)
     assert np.allclose(local, [0, 0, 0.1583], atol=1e-4)
+
+
+def test_set_target_switches_what_execute_measures():
+    """Table clearing picks one object after another: set_target must move the lift / pad-contact bookkeeping."""
+    pytest.importorskip("mujoco")
+    import sys
+
+    from ia3r import scenes
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from scenario_smoke import load_config
+
+    cfg = load_config(ROOT / "configs" / "harder_scenarios.yaml")
+    if not (ROOT / "data" / "sim" / "ycb_mj" / "025_mug" / "asset.json").is_file():
+        pytest.skip("YCB assets not prepared (bash scripts/setup_assets.sh ycb)")
+    if not (Path(cfg["menagerie"]) / "robotiq_2f85" / "2f85.xml").is_file():
+        pytest.skip("Menagerie not fetched (bash scripts/setup_assets.sh menagerie)")
+    items = [scenes.Item(f"obj{i}", name, scenes.pose_from(np.eye(3), [0.5, y, 0.05]), i == 0,
+                         scenes.load_asset(cfg["assets"], name))
+             for i, (name, y) in enumerate((("025_mug", -0.15), ("005_tomato_soup_can", 0.15)))]
+    scene = scenes.YcbScene(items, [], cfg, cfg["menagerie"])
+    first = set(scene.target_geoms)
+    scene.set_target("obj1")
+    assert scene.target.name == "obj1" and scene.target_body == scene.body["obj1"]
+    assert scene.target_geoms and not scene.target_geoms & first
+    assert all(scene.geom_owner[g] == "obj1" for g in scene.target_geoms)

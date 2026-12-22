@@ -11,7 +11,7 @@ ycb: data/sim/ycb
 assets: data/sim/ycb_mj
 output: outputs/harder_scenarios/smoke
 seed: 0
-render: {gl: osmesa}                 # CPU software rendering (no GPU); EGL is faster but uses the GPU
+render: {gl: egl}                    # GPU rendering (EGL); osmesa = CPU software rendering
 
 table: {lo_m: [0.15, -0.45, -0.02], hi_m: [1.0, 0.45, 0.0]}
 object:
@@ -33,7 +33,9 @@ graspgenx:
   num_grasps: 200
   topk: 100
 execute:
-  pregrasp_m: 0.10
+  pregrasp_m: 0.25                   # straight entry along the grasp approach, checked whole (swept clearance):
+                                     # starts outside every fixture (shelf depth 0.30, bin walls ≤ 0.20)
+  descend_s: 3.0                     # same entry speed as scenario A (0.10 m in 1.2 s)
   margin_m: 0.002                    # swept clearance to non-target true surfaces for a candidate to be "feasible"
   lift_m: 0.15
   shelf_lift_m: 0.03                 # shelf: lift this much, then back out
@@ -43,12 +45,14 @@ execute:
 families:
   # Pile on the table: the target is partly hidden behind or under its neighbours from the wrist's first views.
   clutter:
+    support_parts: [table]  # what the objects rest on: contact allowed (study rule R1)
     support: table
     region_m: {centre: [0.6, 0.0], half: [0.14, 0.14]}
     count: [6, 10]
     placement: drop                   # random orientation, dropped one by one from above and settled
     approach: top                     # observation and nominal approach from above (± tilt)
     tilt_deg: 30
+    cone_deg: 60                      # study: keep candidates approaching within this of the family's direction
     pool: [002_master_chef_can, 003_cracker_box, 004_sugar_box, 005_tomato_soup_can, 006_mustard_bottle,
            007_tuna_fish_can, 008_pudding_box, 009_gelatin_box, 010_potted_meat_can, 011_banana, 013_apple,
            014_lemon, 016_pear, 017_orange, 021_bleach_cleanser, 024_bowl, 025_mug, 026_sponge, 035_power_drill,
@@ -59,12 +63,14 @@ families:
   # Shelf compartment: the target stands in the back row behind 1–3 front objects, the board above limits how high
   # the hand can come in. Approach is horizontal through the opening (−x → +x, toward the back wall).
   shelf:
+    support_parts: [shelf_bottom]  # what the objects rest on: contact allowed (study rule R1)
     support: shelf
     shelf: {front_x_m: 0.55, depth_m: 0.30, width_m: 0.56, bottom_z_m: 0.10, height_m: [0.20, 0.30], board_m: 0.018}
     rows: {front: [1, 3], back: [1, 3]}
     placement: upright                # scan frame z up, random yaw
     approach: front
     tilt_deg: 15
+    cone_deg: 45                      # study: keep candidates approaching within this of the family's direction
     pool: [003_cracker_box, 004_sugar_box, 005_tomato_soup_can, 006_mustard_bottle, 008_pudding_box,
            010_potted_meat_can, 019_pitcher_base, 021_bleach_cleanser, 022_windex_bottle, 025_mug, 065-a_cups,
            065-d_cups, 002_master_chef_can]
@@ -73,12 +79,14 @@ families:
   # Deep bin: 5–9 objects dropped inside; walls 15–20 cm high, so the fingers must come down steeply and the wall
   # and neighbours bound the swept volume.
   bin:
+    support_parts: [bin_bottom]  # what the objects rest on: contact allowed (study rule R1)
     support: bin
     bin: {centre_m: [0.6, 0.0], inner_m: [0.30, 0.22], height_m: [0.15, 0.20], wall_m: 0.01}
     count: [5, 9]
     placement: drop
     approach: top
     tilt_deg: 15
+    cone_deg: 35                      # study: keep candidates approaching within this of the family's direction
     pool: [011_banana, 012_strawberry, 013_apple, 014_lemon, 017_orange, 018_plum, 024_bowl, 025_mug, 030_fork,
            031_spoon, 032_knife, 037_scissors, 040_large_marker, 043_phillips_screwdriver, 044_flat_screwdriver,
            050_medium_clamp, 055_baseball, 056_tennis_ball, 058_golf_ball, 061_foam_brick, 062_dice,
@@ -87,12 +95,14 @@ families:
 
   # Thin, flat objects lying on the table: only an edge or a few millimetres of height to close on with two fingers.
   thin:
+    support_parts: [table]  # what the objects rest on: contact allowed (study rule R1)
     support: table
     region_m: {centre: [0.6, 0.0], half: [0.15, 0.15]}
     count: [2, 5]
     placement: flat                   # smallest box axis vertical, random yaw (lying flat)
     approach: top
     tilt_deg: 45                      # steep side approaches to pinch an edge
+    cone_deg: 60                      # study: keep candidates approaching within this of the family's direction
     pool: [029_plate, 028_skillet_lid, 030_fork, 031_spoon, 032_knife, 033_spatula, 037_scissors, 040_large_marker,
            042_adjustable_wrench, 043_phillips_screwdriver, 044_flat_screwdriver, 026_sponge, 024_bowl]
     target_pool: [029_plate, 028_skillet_lid, 030_fork, 031_spoon, 032_knife, 033_spatula, 037_scissors,
@@ -107,3 +117,37 @@ dynamic:
   event_fraction: 0.5                 # after this share of the observation frames ...
   move_m: [0.03, 0.08]                # ... the target is pushed this far in the table plane (random direction) ...
   yaw_deg: 30                         # ... and turned up to this, then settled; earlier frames show the old pose
+
+# Map comparison on these scenes (scripts/harder_study.py; PLAN.md §10.7). GPU: EGL rendering, GraspGenX on CUDA
+# (one server process), clearance / free-space / voxel-budget checks in torch (ia3r.gpu). SGBM stays on the CPU
+# (a CUDA matcher computes different depth).
+study:
+  output: outputs/harder_scenarios/study
+  conditions: [ideal, stereo]        # depth source, as in scenario A (stereo: DROID SGBM settings)
+  workspace_m: 0.45                  # input points (and true surfaces) within this of the target centre
+  see_through: {margin_m: 0.02, min_views: 2, gap: 3}   # scenario-A input cleaning (ghost points)
+  candidates:
+    num_grasps: 1000                 # GraspGenX diffusion samples (+ 50 OBB), all kept ...
+    keep: 100                        # ... then the approach cone (families.*.cone_deg), then the most confident
+  rules:
+    margin_m: 0.002                  # R0: swept clearance to every non-target point ≥ margin (smoke rule)
+    support_allow_m: 0.005           # R1: support points (support_parts) only need clearance ≥ −this
+    unseen_max: 0.4                  # R2: R1 and at most this share of the swept volume unseen by every view
+                                     # (calibrated on scenes 0–19, scripts/calibrate_unseen.py; §10.7)
+    near_m: 0.01                     # free-space test: a point within this of a measured surface counts as seen
+    lattice_m: 0.005                 # swept-volume sample spacing for the free-space test
+    reach_m: 0.05
+  deep_m: [0.0, 0.01, 0.02, 0.03]    # --deep: insertion variants along the approach (deepest one the map allows)
+  rois:
+    top_k: 10                        # contact ROI: pad boxes at the K most confident candidates that pass R2 on
+                                     # the uniform map (coarse-to-fine), filled up by confidence if fewer pass
+    contact_margin_m: 0.02
+    approach_k: 3                    # approach ROI: open-gripper envelope swept pregrasp → grasp, top 3 of those
+    approach_margin_m: 0.01
+    shift_m: 0.12                    # control: contact ROI moved sideways
+  budget:
+    uniform_voxel_m: 0.005
+    reference_voxel_m: 0.002
+    tolerance: 0.05
+    inner_voxel_candidates_m: [0.002, 0.0025, 0.003, 0.0035, 0.004]
+    max_outer_voxel_m: 0.03

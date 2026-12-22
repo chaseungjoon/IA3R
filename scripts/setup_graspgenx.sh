@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# GraspGenX (NVlabs, CVPR 2026) for grasp candidates on object point clouds, CPU only.
+# GraspGenX (NVlabs, CVPR 2026) for grasp candidates on object point clouds.
 #
-#   bash scripts/setup_graspgenx.sh
+#   bash scripts/setup_graspgenx.sh          # CPU build of PyTorch
+#   bash scripts/setup_graspgenx.sh --cuda   # CUDA 13.0 build (RTX 50xx needs CUDA ≥ 12.8); harder_study.py uses it
 #
 # Clones the pinned commit into external/GraspGenX, makes its own Python 3.12 environment there (GraspGenX pins
-# numpy 1.26; IA3R uses numpy 2) with the CPU build of PyTorch, and downloads on first import the released
+# numpy 1.26; IA3R uses numpy 2) with PyTorch, and downloads on first import the released
 # checkpoints (huggingface.co/adithyamurali/GraspGenXModel, ~1.6 GiB, NVIDIA Open Model License) and gripper
 # descriptions (huggingface.co/datasets/adithyamurali/gripper_descriptions) into external/GraspGenX/ext/.
-# scripts/graspgenx_cpu.py runs inference with that environment; ia3r.graspgenx calls it.
+# scripts/graspgenx_infer.py runs inference with that environment; ia3r.graspgenx calls it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -31,7 +32,12 @@ fi
 if [[ ! -x "$DEST/.venv/bin/python" ]]; then
     uv venv --python 3.12 "$DEST/.venv" -q
 fi
-VIRTUAL_ENV="$DEST/.venv" uv pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+if [[ "${1:-}" == "--cuda" ]]; then
+    VIRTUAL_ENV="$DEST/.venv" uv pip install -q --reinstall-package torch "torch==2.14.1" \
+        --index-url https://download.pytorch.org/whl/cu130
+else
+    VIRTUAL_ENV="$DEST/.venv" uv pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+fi
 VIRTUAL_ENV="$DEST/.venv" uv pip install -q -e "$DEST"
 
 # First import clones the checkpoints and gripper descriptions (git + git-lfs).

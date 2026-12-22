@@ -222,18 +222,24 @@ class YcbScene(S.Scene):
         self.body = {it.name: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, it.name) for it in items}
         self.qpos = {n: m.jnt_qposadr[m.body_jntadr[b]] for n, b in self.body.items()}
         self.qvel = {n: m.jnt_dofadr[m.body_jntadr[b]] for n, b in self.body.items()}
-        self.target = next(it for it in items if it.target)
-        self.target_body = self.body[self.target.name]
-        self.target_dof = self.qvel[self.target.name]
+        self.set_target(next(it.name for it in items if it.target))
         root = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "ee")
         bodies = {b for b in range(m.nbody) if self._under(b, root)}
         self.gripper_geoms = {g for g in range(m.ngeom) if m.geom_bodyid[g] in bodies}
         self.pad_geoms = {mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, f"{S.PREFIX}{s}_pad{i}")
                           for s in ("left", "right") for i in (1, 2)}
-        self.target_geoms = {g for g in range(m.ngeom) if m.geom_bodyid[g] == self.target_body}
         self.geom_owner = np.array([self._owner(g) for g in range(m.ngeom)], dtype=object)
         self.renderer = None
         self.seg_renderer = None
+
+    def set_target(self, name):
+        """Make object instance ``name`` the target: what execute lifts and checks pad contact with, and what
+        contacts are not counted against (table clearing picks one object after another)."""
+        m = self.model
+        self.target = next(it for it in self.items if it.name == name)
+        self.target_body = self.body[name]
+        self.target_dof = self.qvel[name]
+        self.target_geoms = {g for g in range(m.ngeom) if m.geom_bodyid[g] == self.target_body}
 
     def _owner(self, g):
         b = int(self.model.geom_bodyid[g])
@@ -242,7 +248,8 @@ class YcbScene(S.Scene):
         for name, body in self.body.items():
             if body == b:
                 return name
-        return mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_GEOM, g).split("_")[0]  # table, shelf, bin, tray
+        # fixture part: table, shelf_bottom, shelf_top, bin_wallx0, tray_bottom, ... (collision box or its visual)
+        return mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_GEOM, g).removesuffix("_visual")
 
     def object_pose(self, name):
         b = self.body[name]
@@ -260,7 +267,8 @@ class YcbScene(S.Scene):
                    for n in self.body if n not in pinned)
 
     def true_surface(self, spacing):
-        """Dense true surface (N, 3) of every object and fixture at the current state, and the owner of each."""
+        """Dense true surface (N, 3) of every object and fixture at the current state, and the owner of each
+        (object instance or fixture part, as in ``segment``)."""
         xyz, owner = [], []
         for it in self.items:
             p = transform(self.object_pose(it.name), surface(it.asset))
@@ -269,18 +277,20 @@ class YcbScene(S.Scene):
         for box in self.fixture_boxes + [S.table_box(self.cfg["table"])]:
             p = S.box_surface(box, spacing)
             xyz.append(p)
-            owner += [box.name.split("_")[0]] * len(p)
+            owner += [box.name] * len(p)
         return np.concatenate(xyz).astype(np.float32), np.array(owner)
 
     def segment(self, pose):
         """Per-pixel owner name (object instance, fixture, table, gripper or '') at flange pose ``pose``."""
-        if self.seg_renderer is None:
-            width, height = self.cfg["camera"]["size"]
-            self.seg_renderer = mujoco.Renderer(self.model, height, width)
-            self.seg_renderer.enable_segmentation_rendering()
+        if self.renderer is None:
+            self.render(pose, stereo=False)
+        # the RGB context, switched to segmentation: every GL context holds its own copy of all YCB textures
+        r = self.renderer
         self.set_ee(pose)
-        self.seg_renderer.update_scene(self.data, camera="left")
-        seg = self.seg_renderer.render()
+        r.enable_segmentation_rendering()
+        r.update_scene(self.data, camera="left")
+        seg = r.render().copy()
+        r.disable_segmentation_rendering()
         ids = seg[..., 0]
         geom = (seg[..., 1] == mujoco.mjtObj.mjOBJ_GEOM) & (ids >= 0)
         out = np.full(ids.shape, "", dtype=object)
@@ -312,7 +322,7 @@ class YcbScene(S.Scene):
             lift[:3, 3] -= grasp[:3, 2] * retreat
         approach, closing = set(), set()
         self._drive(start, pre, phys["move_s"], lambda t: 0.0, approach)
-        self._drive(pre, grasp, phys["descend_s"], lambda t: 0.0, approach)
+        self._drive(pre, grasp, e.get("descend_s", phys["descend_s"]), lambda t: 0.0, approach)
         pushed = float(np.linalg.norm(self.object_pose(self.target.name)[:3, 3] - p0))
         self._drive(grasp, grasp, phys["close_s"], lambda t: 255.0 * min(1.0, 1.5 * t), closing)
         self._drive(grasp, up, phys["lift_s"], lambda t: 255.0, None)
