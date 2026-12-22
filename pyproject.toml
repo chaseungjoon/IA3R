@@ -33,6 +33,9 @@ explicit = true
 dev = ["pytest>=8", "ruff>=0.8"]
 sim = [
     "mujoco>=4.1.0",
+    # YCB meshes for the harder scenarios: loading/sampling and convex decomposition of the collision shapes
+    "trimesh>=4.5",
+    "coacd>=1.0.7",
 ]
 # CUDA kernels for the simulation's decision geometry, voxel budgets and free-space check (RTX 50xx needs cu128+)
 gpu = [

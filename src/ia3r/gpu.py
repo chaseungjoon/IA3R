@@ -42,11 +42,13 @@ def slot():
     try:
         yield
     finally:
-        if torch is not None and torch.cuda.is_initialized():
-            torch.cuda.synchronize()
-            torch.cuda.empty_cache()
-        if _slots is not None:
-            _slots.release()
+        try:
+            if torch is not None and torch.cuda.is_initialized():
+                torch.cuda.synchronize()
+                torch.cuda.empty_cache()
+        finally:  # always hand the slot back, even when the device is in an error state
+            if _slots is not None:
+                _slots.release()
 
 
 def _t(array, dtype):
@@ -233,3 +235,65 @@ def pose_boxes_contains(boxes, xyz):
         local = _matmul3(points - pose[:3, 3], pose[:3, :3])
         inside |= ((local >= lo) & (local <= hi)).all(dim=-1)
     return inside.cpu().numpy()
+
+
+# label codes for swept_unknown (per pixel of each view)
+NONE, TARGET, SUPPORT, OTHER = 0, 1, 2, 3
+
+
+def body_lattice(parts, travel, spacing):
+    """Tool-frame lattice points (spacing ``spacing``) inside the body boxes swept ``travel`` back along z: the
+    volume a straight approach passes through."""
+    lo = np.min([p[0] for p in parts.values()], axis=0) - [0, 0, travel]
+    hi = np.max([p[1] for p in parts.values()], axis=0)
+    axes = [np.arange(a + spacing / 2, b, spacing) for a, b in zip(lo, hi, strict=True)]
+    grid = np.stack(np.meshgrid(*axes, indexing="ij"), axis=-1).reshape(-1, 3)
+    inside = np.zeros(len(grid), dtype=bool)
+    for p_lo, p_hi in parts.values():
+        inside |= np.all((grid >= np.asarray(p_lo) - [0, 0, travel]) & (grid <= p_hi), axis=1)
+    return grid[inside]
+
+
+def swept_unknown(poses, lattice, views, near):
+    """Per pose (P, 4, 4): how much of the swept volume (``lattice``, tool-frame points) no view has seen, by kind.
+    Returns (P, 3) counts: [out of every image, in an image but never with depth there (self-occluded by the
+    fingers, or a stereo hole), behind a non-target non-support surface in every view that sees it].
+
+    ``views``: (depth (H, W) float, nan = no depth; label (H, W) int8 with TARGET / SUPPORT / OTHER / NONE;
+    k (3, 3); camera pose T_B_C). A point is seen (known) if some view sees it in front of the measured surface
+    (observed free), within ``near`` of it (the surface itself: the clearance check's business), or behind a
+    target or support surface (the target's own shadow, which the far finger has to enter, and the support under
+    it, bounded by the support clearance rule)."""
+    if not len(poses):
+        return np.zeros((0, 3), dtype=np.int64)
+    step = max(1, int(2e6 // max(len(lattice), 1)))
+    if len(poses) > step:
+        return np.concatenate([swept_unknown(poses[i:i + step], lattice, views, near)
+                               for i in range(0, len(poses), step)])
+    f32 = torch.float32
+    local = _t(lattice, f32)
+    poses_t = _t(poses, f32)
+    world = torch.einsum("pij,nj->pni", poses_t[:, :3, :3], local) + poses_t[:, None, :3, 3]
+    world = world.reshape(-1, 3)
+    status = torch.zeros(len(world), dtype=torch.int8, device=DEVICE)  # 0 out, 1 no depth, 2 behind, 3 known
+    for depth, label, k, pose in views:
+        rotation = _t(np.asarray(pose)[:3, :3], f32)
+        camera = (world - _t(np.asarray(pose)[:3, 3], f32)) @ rotation
+        z = camera[:, 2]
+        k_t = _t(k, f32)
+        u = torch.round(camera[:, 0] / z * k_t[0, 0] + k_t[0, 2]).long()
+        v = torch.round(camera[:, 1] / z * k_t[1, 1] + k_t[1, 2]).long()
+        height, width = depth.shape
+        inside = (z > 1e-3) & (u >= 0) & (u < width) & (v >= 0) & (v < height)
+        idx = torch.nonzero(inside & (status < 3), as_tuple=True)[0]
+        if not len(idx):
+            continue
+        flat = v[idx] * width + u[idx]
+        d = _t(depth, f32).reshape(-1)[flat]
+        lab = _t(label, torch.int8).reshape(-1)[flat]
+        have = torch.isfinite(d)
+        seen = have & ((z[idx] < d + near) | (lab == TARGET) | (lab == SUPPORT))
+        kind = torch.where(seen, 3, torch.where(have, 2, 1)).to(torch.int8)
+        status[idx] = torch.maximum(status[idx], kind)
+    status = status.reshape(len(poses), len(lattice))
+    return torch.stack([(status == s).sum(dim=1) for s in range(3)], dim=1).cpu().numpy()

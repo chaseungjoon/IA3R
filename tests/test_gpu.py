@@ -100,3 +100,37 @@ def test_pose_boxes_contains_matches_cpu():
     cpu = boxes.contains(xyz)
     assert cpu.any() and (~cpu).any()
     assert np.array_equal(gpu.pose_boxes_contains(boxes, xyz), cpu)
+
+
+def test_swept_unknown_kinds():
+    """One camera at the origin looking along +z at a wall 1 m away: in front of the wall is seen free, the wall
+    itself (within ``near``) is seen, behind an 'other' wall is unseen (kind 2), behind a target or support wall is
+    seen; out of the image is kind 0, no depth is kind 1."""
+    k = np.array([[100.0, 0, 50], [0, 100.0, 50], [0, 0, 1]])
+    depth = np.ones((100, 100), dtype=np.float32)
+    lattice = np.array([[0, 0, 0.5], [0, 0, 1.005], [0, 0, 1.2], [5.0, 0, 1.0]])
+    pose = np.eye(4)[None]
+    for label, behind in ((gpu.OTHER, 1), (gpu.TARGET, 0), (gpu.SUPPORT, 0)):
+        views = [(depth, np.full((100, 100), label, dtype=np.int8), k, np.eye(4))]
+        counts = gpu.swept_unknown(pose, lattice, views, 0.01)[0]
+        assert counts.tolist() == [1, 0, behind]
+    holes = [(np.full((100, 100), np.nan, dtype=np.float32), np.zeros((100, 100), np.int8), k, np.eye(4))]
+    assert gpu.swept_unknown(pose, lattice, holes, 0.01)[0].tolist() == [1, 3, 0]
+    # a second view that sees the far point in front of its own surface makes it known
+    views = [(depth, np.full((100, 100), gpu.OTHER, dtype=np.int8), k, np.eye(4)),
+             (np.full((100, 100), 2.0, dtype=np.float32), np.full((100, 100), gpu.OTHER, dtype=np.int8), k,
+              np.eye(4))]
+    assert gpu.swept_unknown(pose, lattice, views, 0.01)[0].tolist() == [1, 0, 0]
+    # poses move the lattice: shifted 5 m sideways, the out-of-view point comes into view and the rest leaves
+    shifted = np.eye(4)[None].copy()
+    shifted[0, 0, 3] = -5.0
+    assert gpu.swept_unknown(shifted, lattice, views[:1], 0.01)[0].tolist() == [3, 0, 0]
+
+
+def test_body_lattice_inside_swept_boxes():
+    lattice = gpu.body_lattice(PARTS, 0.1, 0.005)
+    inside = np.zeros(len(lattice), dtype=bool)
+    for lo, hi in PARTS.values():
+        inside |= np.all((lattice >= np.asarray(lo) - [0, 0, 0.1]) & (lattice <= hi), axis=1)
+    assert inside.all() and len(lattice) > 1000
+    assert lattice[:, 2].min() < PARTS["palm"][0][2] - 0.09  # reaches back along the approach

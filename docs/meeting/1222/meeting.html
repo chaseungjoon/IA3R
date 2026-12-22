@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Harder scenes: GraspGenX candidates and map checks, YCB 400 scenes</title>
+<style>
+  @page { size: 297mm 167mm; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { font-family: "Noto Sans CJK KR", sans-serif; font-size: 13pt; line-height: 1.45; color: #1b1b1b;
+         counter-reset: page; }
+  .slide { width: 297mm; height: 167mm; padding: 9mm 14mm 11mm; position: relative; overflow: hidden;
+           display: flex; flex-direction: column; break-after: page; counter-increment: page; }
+  .slide:last-child { break-after: auto; }
+  .slide::after { content: counter(page); position: absolute; right: 14mm; bottom: 5mm; font-size: 10pt; color: #999; }
+  h1 { font-size: 19pt; margin: 0 0 1mm; }
+  h2 { font-size: 18pt; margin: 0 0 4mm; padding-bottom: 1.5mm; border-bottom: 0.6pt solid #999; }
+  h3 { font-size: 13pt; margin: 0 0 1.5mm; }
+  p { margin: 0 0 2.5mm; }
+  ul, ol { margin: 0 0 3mm; padding-left: 19px; }
+  li { margin: 0 0 1.3mm; }
+  li > ul { margin-top: 1mm; }
+  .sub { color: #666; margin: 0 0 5mm; }
+  .note { font-size: 11pt; color: #555; }
+  .row { display: flex; gap: 9mm; min-height: 0; }
+  .grow { flex: 1 1 0; min-height: 0; }
+  .col { display: flex; flex-direction: column; min-height: 0; }
+  figure { margin: 0; display: flex; flex-direction: column; justify-content: center; min-height: 0; }
+  figure img { min-height: 0; min-width: 0; width: 100%; height: auto; object-fit: contain; flex: 0 1 auto; }
+  figcaption { font-size: 10.5pt; color: #555; line-height: 1.35; margin-top: 1.5mm; }
+  table { border-collapse: collapse; font-size: 12pt; width: 100%; margin: 0 0 2.5mm;
+          border-top: 1.2pt solid #1b1b1b; border-bottom: 1.2pt solid #1b1b1b; }
+  thead th { border-bottom: 0.6pt solid #1b1b1b; white-space: nowrap; }
+  td:first-child { white-space: nowrap; }
+  th, td { padding: 1.1mm 2.5mm; text-align: right; vertical-align: top; }
+  th:first-child, td:first-child { text-align: left; }
+  td.l, th.l { text-align: left; }
+  tr.sep td { border-top: 0.4pt solid #bbb; }
+  .b { font-weight: 700; }
+  .flow { display: flex; align-items: stretch; margin: 0 0 4mm; }
+  .flow .step { flex: 1; border: 0.6pt solid #777; padding: 2mm 3mm; font-size: 11.5pt; line-height: 1.35; }
+  .flow .step > b:first-child { display: block; margin-bottom: 1mm; }
+  .flow .arrow { align-self: center; padding: 0 2mm; color: #777; }
+  table.nw td { white-space: nowrap; }
+</style>
+</head>
+<body>
+
+<!-- 1 -->
+<section class="slide">
+<h1>더 어려운 장면: GraspGenX 후보 + 지도 충돌 판정</h1>
+<p class="sub">YCB 물체, MuJoCo 4 장면군 × 100 scenes (+ dynamic, pick &amp; place, 연속 집기), GPU</p>
+<div class="row grow">
+  <div style="width: 50%">
+    <h3>Question (12/22 피드백)</h3>
+    <ol>
+      <li>단순 파지 대신 clutter · shelf · bin · thin 물체 장면에서, GraspGenX 후보를 쓰는 파이프라인이 작동하는가. 어떤 구성이 필요한가</li>
+      <li>그 장면에서 같은 point budget의 ROI 지도가 충돌 판정과 grasp 성공을 바꾸는가</li>
+    </ol>
+    <h3>Takeaway</h3>
+    <ul style="font-size: 12pt">
+      <li><b>GraspGenX 단독은 장면에서 실패</b>: 물체 점군만 보므로 접근 중 충돌 58%. 지도 기반 충돌 판정을 붙이면 lifted 27% → 46%.</li>
+      <li><b>판정 규칙이 해상도보다 큼</b>: 지지면 접촉 허용(R1)이 thin +12%p, 안 본 공간 차단(R2)이 shelf 충돌 41% → 16%.</li>
+      <li><b>접촉 ROI</b>: 잘못 "free"로 본 후보 2.6% → 0.9%. 옮긴 ROI는 효과 없음 (위치 효과, 12/15와 같음). 선택은 80% 동일해 성공률은 같음. 여유 mm를 쓰는 결정(깊이 보정)에서는 정답과 같은 선택.</li>
+      <li><b>dynamic·연속 작업</b>: 지도 갱신 없이 누적하면 lifted 0.47 → 0.24. 연속 집기에서 판정이 충돌 79 → 3.</li>
+    </ul>
+  </div>
+  <div style="width: 50%">
+    <h3>Result (400 scenes, held-out)</h3>
+    <table style="font-size: 11.5pt">
+      <thead><tr><th>Planner</th><th>lifted<br>ideal</th><th>hit<br>ideal</th><th>lifted<br>stereo</th><th>hit<br>stereo</th></tr></thead>
+      <tr><td>GraspGenX 1위 (판정 없음)</td><td>0.27</td><td>0.58</td><td>0.23</td><td>0.58</td></tr>
+      <tr><td>uniform 5 mm · R1</td><td class="b">0.46</td><td>0.12</td><td class="b">0.38</td><td>0.18</td></tr>
+      <tr><td>uniform 5 mm · R2</td><td>0.43</td><td>0.05</td><td>0.34</td><td>0.04</td></tr>
+      <tr><td>contact ROI · R2</td><td>0.43</td><td>0.06</td><td>0.34</td><td>0.04</td></tr>
+      <tr class="sep"><td>true surfaces · R1</td><td>0.48</td><td>0.03</td><td>0.45</td><td>0.03</td></tr>
+    </table>
+    <p class="note">lifted: 기권(abstain)은 실패. hit: 접근 중 target·지지면 외 물체/고정물 접촉. 4 장면군 합계, 장면군별은 9–11쪽.<br>
+    병목은 장면군마다 다름: bin = 후보 생성 (진짜 가능한 후보가 없는 장면 55%), shelf = 안 본 공간 + 얕은 grasp, thin = 지지면 규칙.</p>
+  </div>
+</div>
+</section>
+
+<!-- 2 -->
+<section class="slide">
+<h2>12/22 피드백 → 이번 작업</h2>
+<table style="font-size: 11pt">
+  <thead><tr><th>피드백</th><th class="l">한 것</th><th class="l">왜 이 방식</th><th class="l">쪽</th></tr></thead>
+  <tr><td>더 어려운 시나리오</td><td class="l">clutter / shelf / bin / thin 장면 생성기, 장면군당 평가 100 scenes</td><td class="l">각 장면군이 해상도가 판정을 바꿀 수 있는 곳(좁은 통과 공간, mm 접촉)을 다르게 만듦</td><td class="l">3, 9–11</td></tr>
+  <tr><td>GraspGenX</td><td class="l">고정 commit 설치, CUDA 서버 1개를 worker들이 공유, flange 좌표 변환</td><td class="l">물체 점군 → 6-DoF 후보, 그리퍼 조건부 (Robotiq 2F-85 바로 사용)</td><td class="l">4–5</td></tr>
+  <tr><td>YCB</td><td class="l">google_16k 78/103개 (25개는 공개 mesh 없음), CoACD 충돌 형상, 1 mm 정답 표면</td><td class="l">랩 물체와 같은 물체로 실제 재현 가능</td><td class="l">3</td></tr>
+  <tr><td>모델 조합</td><td class="l">단계별(분할·후보·판정·궤적·추적) 후보 비교, 이번 구성과 근거</td><td class="l">지도 효과를 분리하려고 분할은 oracle로 고정</td><td class="l">4</td></tr>
+  <tr><td>pick &amp; place</td><td class="l">쟁반 놓기 수식어 (clutter, thin 각 30)</td><td class="l">들어 올린 뒤 단계가 성공률을 얼마나 깎는지</td><td class="l">13</td></tr>
+  <tr><td>dynamic</td><td class="l">관측 중간에 target을 3–8 cm 밀기. 전체 프레임 누적(stale) vs 밀린 뒤 프레임만(update), 120 scenes</td><td class="l">지도 갱신 없으면 어떤 실패가 나는지</td><td class="l">12</td></tr>
+  <tr><td>여러 물체</td><td class="l">clutter를 하나씩 집어 비우기 (매번 재관측), 지도 판정 vs 판정 없음, 20 scenes</td><td class="l">한 번 집기가 아닌 연속 작업에서 오류 누적</td><td class="l">13</td></tr>
+</table>
+<ul style="font-size: 11.5pt">
+  <li><b>진행 방식</b>: 각 방향은 앞 단계에서 관측한 실패에서 출발 (smoke 16 scenes → 규칙 R1/R2, 후보 cone·1000개, 25 cm 직선 진입). 규칙·임계값은 calibration scenes (장면군당 0–19)에서 정하고, 평가는 겹치지 않는 100–199에서 한 번.</li>
+  <li><b>계산</b>: EGL 렌더, GraspGenX CUDA (1000 grasps 0.22 s), clearance·안 본 공간·voxel budget은 torch. SGBM만 CPU (CUDA matcher는 depth가 달라 DROID parity 깨짐). worker 4개로 약 10 s/scene.</li>
+</ul>
+</section>
+
+<!-- 3 -->
+<section class="slide">
+<h2>Scenes: YCB 4 장면군</h2>
+<figure style="height: 72mm; flex: 0 0 auto">
+  <img src="scenes.png" style="height: 100%; width: auto; align-self: center" alt="">
+</figure>
+<table style="font-size: 10.5pt; margin-top: 2mm">
+  <thead><tr><th>장면군</th><th class="l">구성</th><th class="l">접근</th><th class="l">지지면 (R1)</th><th class="l">해상도가 판정을 바꿀 수 있는 곳</th></tr></thead>
+  <tr><td>clutter</td><td class="l">탁자 28 × 28 cm에 6–10개를 하나씩 떨어뜨려 쌓음 (27종)</td><td class="l">위 ±30°</td><td class="l">table</td><td class="l">이웃 물체 사이로 손가락이 들어감</td></tr>
+  <tr><td>shelf</td><td class="l">칸 깊이 30 cm, 높이 20–30 cm. target은 뒷줄, 앞줄 1–3개 (13종)</td><td class="l">앞 ±15°, 3 cm 들고 20 cm 빼기</td><td class="l">shelf_bottom</td><td class="l">위 판·옆 판·앞 물체 사이 통과 공간</td></tr>
+  <tr><td>bin</td><td class="l">30 × 22 cm, 벽 15–20 cm 통에 5–9개 (23종)</td><td class="l">위 ±15°</td><td class="l">bin_bottom</td><td class="l">벽과 이웃이 swept volume 제한</td></tr>
+  <tr><td>thin</td><td class="l">2–5개를 납작하게 눕힘 (포크·숟가락·나이프·뒤집개·가위·드라이버·접시)</td><td class="l">위 ±45°</td><td class="l">table</td><td class="l">손가락 끝과 탁자 사이 수 mm</td></tr>
+</table>
+<p class="note" style="margin: 0">그리퍼(Robotiq 2F-85), wrist camera 자세·intrinsics·stereo baseline은 12/15 sim과 동일. 물체 질량 = 스캔 부피 × 500 kg/m³ (0.02–1.5 kg). 팔 없는 자유 flange (팔 충돌·IK 없음).</p>
+</section>
+
+<!-- 4 -->
+<section class="slide">
+<h2>Pipeline과 모델 조합</h2>
+<div class="flow">
+  <div class="step"><b>Observe</b>wrist 12 frames (35 cm → 12 cm), ideal / stereo depth</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>Segment</b>target mask (oracle)</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>Candidates</b>GraspGenX: target 점군 2 mm → 1000 + 50 OBB → 접근 cone → 신뢰도 상위 100</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>Map + rule</b>같은 budget의 uniform / ROI 지도, 후보별 25 cm 직선 진입의 swept clearance (R0/R1/R2)</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>Choose, execute</b>통과 후보 중 신뢰도 1위 (없으면 abstain) → physics</div>
+</div>
+<table style="font-size: 10.5pt">
+  <thead><tr><th>단계</th><th class="l">이번 선택</th><th class="l">대안</th><th class="l">이유 / 다음</th></tr></thead>
+  <tr><td>분할</td><td class="l">MuJoCo segmentation (정답)</td><td class="l">SAM 2, Grounded-SAM (텍스트로 target)</td><td class="l">분할 오류가 ROI 위치를 바꾸므로 지도 효과와 섞이지 않게 고정. 다음 ablation</td></tr>
+  <tr><td>후보 생성</td><td class="l">GraspGenX (CVPR 2026, GraspMoE)</td><td class="l">Contact-GraspNet (장면 점군), M2T2 (pick+place 동시), AnyGrasp (시간 추적, 비공개 weight)</td><td class="l">물체 점군 입력 + 그리퍼 swept volume 조건부 → 2F-85 바로 사용. 장면 충돌은 모름 (이번 결과)</td></tr>
+  <tr><td>충돌 판정</td><td class="l">open gripper hull boxes의 직선 swept clearance (12/15와 같은 코드)</td><td class="l">cuRobo (GPU, voxel/mesh world), MoveIt/OMPL</td><td class="l">판정이 지도 해상도에 직접 의존 → IA3R 비교 지점. 궤적 최적화는 다음 (§9.2)</td></tr>
+  <tr><td>선택</td><td class="l">통과 후보 중 GraspGenX 신뢰도 1위</td><td class="l">clearance 최대, 깊이 보정 (14쪽)</td><td class="l">생성기의 품질 점수를 그대로 쓰고, 지도는 거부권만 가짐</td></tr>
+  <tr><td>추적</td><td class="l">없음 / 밀린 뒤 프레임만 사용</td><td class="l">FoundationPose (YCB mesh로 model-based), 프레임 차분</td><td class="l">dynamic에서 "언제 지도를 버릴지"의 상한 (12쪽)</td></tr>
+</table>
+</section>
+
+<!-- 5 -->
+<section class="slide">
+<h2>GraspGenX: 설정과 후보 병목</h2>
+<div class="row grow">
+  <div style="width: 46%">
+    <ul style="font-size: 11.5pt">
+      <li>입력: target 점군 (2 mm로 합침, 100점 미만이면 "관측 부족"). 출력: base-link pose (+z 접근, +x 닫힘) → flange = G · T<sub>flange,G</sub><sup>−1</sup>, T = [R<sub>z</sub>(−90°) | 13.3 mm] (컴파일된 장면에서 측정).</li>
+      <li>CPU 0.8 s / 200 grasps → <b>CUDA 0.22 s / 1000 grasps</b>. 모델은 서버 1개가 GPU에 올리고 worker는 npz bytes로 요청 (numpy 1.26 vs 2 분리).</li>
+      <li><b>접근 cone</b> (clutter·thin 60°, shelf 45°, bin 35°): 신뢰도 상위 후보 대부분이 탁자 아래·옆에서 접근 → cone 없이 상위 100개면 진짜 가능한 후보가 0인 장면이 크게 늘어남 (오른쪽 표).</li>
+      <li><b>후보 수</b> (calibration scenes): 200개(smoke 설정)로는 shelf 9/19 장면에만 가능한 후보 → 1000개 17/19.</li>
+      <li><b>bin은 상위-100 컷이 병목</b>: 4000개면 cone 안 전체 14/17 장면에 가능한 후보가 있지만 신뢰도 상위 100에는 7/17. GraspGenX 신뢰도는 통 벽을 모름 → 판정을 cone 안 전체에 적용 (14쪽 재실행).</li>
+    </ul>
+  </div>
+  <div style="width: 54%">
+    <table style="font-size: 11pt">
+      <thead><tr><th>평가 (ideal)</th><th>clutter</th><th>shelf</th><th>bin</th><th>thin</th></tr></thead>
+      <tr><td>평균 물체 수</td><td>7.3</td><td>3.3</td><td>6.4</td><td>2.5</td></tr>
+      <tr><td>target 관측 부족</td><td>2</td><td>5</td><td>3</td><td>0</td></tr>
+      <tr><td>cone 안 후보 (평균, /1050)</td><td>251</td><td>136</td><td>167</td><td>296</td></tr>
+      <tr class="sep"><td>상위 100 중 정답 가능 (평균)</td><td>35.5</td><td>12.7</td><td>7.2</td><td>22.1</td></tr>
+      <tr><td>  cone 없이</td><td>10.7</td><td>1.9</td><td>1.4</td><td>2.0</td></tr>
+      <tr class="sep"><td>가능 후보 0인 장면</td><td>8/98</td><td>26/95</td><td class="b">55/97</td><td>16/100</td></tr>
+      <tr><td>  cone 없이</td><td>41/98</td><td>75/95</td><td>79/97</td><td>54/100</td></tr>
+    </table>
+    <table style="font-size: 11pt">
+      <thead><tr><th>calibration (가능 후보 있는 장면)</th><th>200</th><th>1000</th><th>4000</th></tr></thead>
+      <tr><td>shelf, cone 안 상위 100</td><td>9/19</td><td class="b">17/19</td><td>16/19</td></tr>
+      <tr><td>shelf, cone 안 전체</td><td>9/19</td><td>17/19</td><td>18/19</td></tr>
+      <tr><td>bin, cone 안 상위 100</td><td>7/17</td><td>10/17</td><td>7/17</td></tr>
+      <tr><td>bin, cone 안 전체</td><td>7/17</td><td>12/17</td><td class="b">14/17</td></tr>
+    </table>
+    <p class="note">정답 가능 = 정답 표면에서 규칙 R1 통과 (25 cm 직선 진입 중 비지지 물체와 2 mm 이상, 지지면은 −5 mm까지).</p>
+  </div>
+</div>
+</section>
+
+<!-- 6 -->
+<section class="slide">
+<h2>판정 규칙: smoke의 실패에서 출발</h2>
+<div class="row">
+  <table style="width: 58%; font-size: 10.5pt">
+    <thead><tr><th>규칙</th><th class="l">통과 조건 (후보의 25 cm 직선 진입)</th><th class="l">출발점 (smoke / calibration)</th></tr></thead>
+    <tr><td class="b">R0</td><td class="l">모든 non-target 지도 점과 swept clearance ≥ 2 mm (12/15 규칙)</td><td class="l">thin: 모든 후보가 탁자와 2 mm를 못 지켜 기권, 강제 실행은 2/2 lifted</td></tr>
+    <tr><td class="b">R1</td><td class="l">R0, 단 지지면 점(table, shelf_bottom, bin_bottom)은 ≥ −5 mm</td><td class="l">손가락 끝 (pinch 아래 4.5 mm)이 얇은 물체 가장자리를 잡으려면 지지면에 닿아야 함</td></tr>
+    <tr><td class="b">R2</td><td class="l">R1, 그리고 swept volume 중 어떤 view에서도 안 본 부분 ≤ τ = 0.4</td><td class="l">shelf: 지도에서 free인데 위 판을 뚫는 후보. 지도는 점이 없는 곳을 free로 취급 (12/15 slide 10)</td></tr>
+  </table>
+  <ul style="width: 42%; font-size: 11pt">
+    <li><b>안 본 공간</b>: swept volume을 5 mm lattice로 채우고 각 점을 12 view에 투영. 측정 depth보다 앞(또는 1 cm 이내)이면 본 것. target·지지면 뒤는 허용 (먼 쪽 손가락은 target 그림자로 들어가야 함). 범위 밖 배경(2.5 m 이상)은 free (sim엔 바닥·벽이 없음).</li>
+    <li><b>25 cm 직선 진입</b>: 처음엔 마지막 10 cm만 판정 → 판정 안 된 이동이 선반 다리·탁자를 침 (정답 planner R1도 shelf hit ideal 45%, stereo 35%). 진입 시작이 모든 고정물 밖이 되는 최소 거리 25 cm로 바꿈 → clutter 20% → 0, bin 15% → 0, shelf 16% / 21%.</li>
+  </ul>
+</div>
+<figure class="grow">
+  <img src="unseen.png" alt="">
+  <figcaption>Calibration shelf scene. 왼쪽: uniform 지도 R1의 선택 (신뢰도 0.86) — swept volume의 85%를 어떤 view도 보지 못함 (빨강), 위 판을 37 mm 뚫음. 오른쪽: R2의 선택 — 39%만 안 봄, 정답 clearance +29 mm. 파랑 = 관측 점 (위 판 아랫면은 시야 밖).</figcaption>
+</figure>
+</section>
+
+<!-- 7 -->
+<section class="slide">
+<h2>R2의 τ: calibration scenes에서 결정</h2>
+<figure style="height: 66mm; flex: 0 0 auto">
+  <img src="calib.png" style="height: 100%; width: auto; align-self: center" alt="">
+</figure>
+<div class="row" style="margin-top: 2mm">
+  <ul style="width: 55%; font-size: 11.5pt">
+    <li>지표: (scene, depth) 쌍에서 uniform 지도 R2가 고른 후보가 정답에서 충돌 없는 비율 (기권 = 실패). 4 장면군 합쳐 최대인 <b>τ = 0.4</b>를 평가 전에 고정 (148 쌍, 장면 0–19).</li>
+    <li>τ를 낮추면 거짓 free는 줄지만 (5.7% → 0.5%) 기권이 늘어남 (13% → 69%). 최적점은 장면군마다 다름: shelf는 0.4에서 0.24 → 0.55, clutter는 0.4에서도 비슷 (0.78 → 0.81), bin은 R1이 최고 (0.49 vs 0.36).</li>
+  </ul>
+  <ul style="width: 45%; font-size: 11.5pt">
+    <li><b>어떤 안 본 공간이 중요한가</b>: 종류별로만 세면 "시야 밖" 0.554, "손가락 뒤·depth 없음" 0.473, "다른 물체 뒤" 0.473 (= R1). 판정을 바꾸는 것은 시야 밖 공간뿐.</li>
+    <li>처음 시도 (1 cm³ 고정 상한)는 정상 후보도 거의 다 막음: wrist 하나의 접근 경로로는 후보 swept volume 대부분이 시야 밖.</li>
+  </ul>
+</div>
+</section>
+
+<!-- 8 -->
+<section class="slide">
+<h2>Maps: 같은 point 수, ROI는 후보에서</h2>
+<div class="row">
+  <table style="width: 58%; font-size: 10pt">
+    <thead><tr><th>Map</th><th class="l">ROI</th><th class="l">해상도 (median)</th></tr></thead>
+    <tr><td>uniform 5 mm</td><td class="l">–</td><td class="l">5 mm = budget (ideal 16.7k, stereo 18.1k points)</td></tr>
+    <tr><td>contact ROI</td><td class="l">uniform R2 통과 신뢰도 상위 10 후보의 pad box (22 × 85 × 37.5 mm) + 2 cm</td><td class="l">안 2 mm, 밖 6.0 mm</td></tr>
+    <tr><td>shifted ROI</td><td class="l">contact ROI를 접근에 수직·수평으로 12 cm 이동 (control)</td><td class="l">안 2 mm, 밖 budget 맞춤</td></tr>
+    <tr><td>approach ROI</td><td class="l">상위 3 후보의 open-gripper 외곽 × 25 cm 진입 + 1 cm</td><td class="l">안 2 mm, 밖 6.7 mm</td></tr>
+    <tr class="sep"><td>2 mm reference</td><td class="l">–</td><td class="l">2 mm 전체 (약 3× points, budget 아님)</td></tr>
+  </table>
+  <ul style="width: 42%; font-size: 10.5pt">
+    <li>ROI 위치: 12/15는 nominal grasp (정답 + noise). 이번엔 <b>실제 생성기 후보 + 거친 지도로 거른 것</b> (coarse-to-fine): 5 mm 지도에서 통과한 후보 주변만 정밀하게.</li>
+    <li>모든 ROI 지도가 budget ±5% 안 (ideal 390, stereo 389 scenes 전부). 지도 점 label은 가장 가까운 입력 점에서 (target / 지지면 / 기타).</li>
+    <li>지도마다 다른 것은 판정에 쓰는 점뿐. 안 본 공간(R2)은 depth image에서 계산해 모든 지도에 공통.</li>
+  </ul>
+</div>
+<figure class="grow">
+  <img src="roi.png" alt="">
+  <figcaption>thin calibration scene (target flat screwdriver), 신뢰도 1위 후보의 pad 단면 (gripper frame |x| ≤ 4 mm). 회색 = 정답 표면, 주황 = target, 파랑 = 지도 점, 검정 = 열린 pad, 점선 = contact ROI box. 같은 15.5k points에서 contact ROI는 손가락이 내려갈 탁자 면을 2 mm로, 나머지를 6.9 mm로 저장.</figcaption>
+</figure>
+</section>
+
+<!-- 9 -->
+<section class="slide">
+<h2>Result: lifted rate</h2>
+<figure style="height: 70mm; flex: 0 0 auto">
+  <img src="success.png" style="height: 100%; width: auto; align-self: center" alt="">
+</figure>
+<div class="row" style="margin-top: 2mm">
+  <table style="width: 55%; font-size: 10.5pt">
+    <thead><tr><th>paired, lifted (400 scenes)</th><th>ideal A / B</th><th>p</th><th>stereo A / B</th><th>p</th></tr></thead>
+    <tr><td>uniform R1 vs 판정 없음</td><td>88 / 12</td><td class="b">&lt;0.001</td><td>73 / 14</td><td class="b">&lt;0.001</td></tr>
+    <tr><td>uniform R1 vs R0</td><td>30 / 14</td><td class="b">0.02</td><td>52 / 15</td><td class="b">&lt;0.001</td></tr>
+    <tr><td>uniform R2 vs R1</td><td>7 / 19</td><td>0.03</td><td>12 / 27</td><td>0.02</td></tr>
+    <tr><td>true surfaces R1 vs uniform R1</td><td>16 / 8</td><td>0.15</td><td>37 / 9</td><td class="b">&lt;0.001</td></tr>
+  </table>
+  <ul style="width: 45%; font-size: 11pt">
+    <li>A / B = A만 lifted인 scenes / B만 lifted인 scenes (sign test). 판정 자체의 효과가 가장 큼. R1은 thin에서 (ideal 0.61 → 0.73, stereo 0.42 → 0.71).</li>
+    <li>R2는 hit를 줄이지만 기권이 늘어 lifted는 약간 낮음 (다음 쪽).</li>
+    <li>ideal에서는 uniform 지도 ≈ 정답 표면. stereo에서 차이 (37 vs 9): 구멍·흩어진 점 → 거짓 판정 (clearance 오차 median ideal 0.7 mm vs stereo 3.7 mm).</li>
+  </ul>
+</div>
+</section>
+
+<!-- 10 -->
+<section class="slide">
+<h2>Result: 규칙별 결과 구성 (uniform 5 mm)</h2>
+<figure style="height: 80mm; flex: 0 0 auto">
+  <img src="rules.png" style="height: 100%; width: auto; align-self: center" alt="">
+</figure>
+<div class="row" style="margin-top: 2mm">
+  <ul style="width: 50%; font-size: 11pt">
+    <li><b>판정 없음</b>: clutter·shelf·bin에서 빨강(충돌)이 대부분. thin은 충돌할 이웃이 적어 판정 없이도 0.41.</li>
+    <li><b>shelf R1 → R2</b>: hit ideal 41% → 16%, stereo 53% → 10% (주로 shelf_top 28 → 8). 같은 장면이 기권으로 이동 (ideal 19% → 37%).</li>
+  </ul>
+  <ul style="width: 50%; font-size: 11pt">
+    <li><b>bin</b>: 정답 planner도 58% 기권 → 후보 문제 (5쪽).</li>
+    <li><b>회색 (충돌 없이 실패)</b>: clutter 약 40%, shelf 14–25%. GraspGenX grasp 품질 + 부분 관측. shelf는 앞면만 보여 pad가 곡면 앞에서 닫힘 (14쪽).</li>
+  </ul>
+</div>
+</section>
+
+<!-- 11 -->
+<section class="slide">
+<h2>Result: 같은 budget의 지도 (rule R2)</h2>
+<figure style="height: 76mm; flex: 0 0 auto">
+  <img src="maps.png" style="height: 100%; width: auto; align-self: center" alt="">
+</figure>
+<div class="row" style="margin-top: 2mm">
+  <table style="width: 34%; font-size: 10pt">
+    <thead><tr><th>거짓 free 후보 (%)</th><th>ideal</th><th>stereo</th></tr></thead>
+    <tr><td>uniform 5 mm</td><td>2.6</td><td>1.7</td></tr>
+    <tr><td>contact ROI</td><td class="b">0.9</td><td class="b">0.8</td></tr>
+    <tr><td>shifted ROI</td><td>2.6</td><td>1.8</td></tr>
+    <tr><td>approach ROI</td><td>1.0</td><td>0.8</td></tr>
+    <tr class="sep"><td>2 mm reference</td><td>0.5</td><td>0.6</td></tr>
+  </table>
+  <ul style="width: 66%; font-size: 10.5pt">
+    <li>거짓 free = 지도에서는 R2 통과, 정답 표면에서는 실패 (후보 100개 중 비율). thin에서 가장 큼: 7.7% → 1.8% (ideal). 손가락 끝과 탁자 사이 mm 차이를 5 mm voxel이 놓침. shifted ROI = uniform → <b>위치 효과</b> (12/15와 같음).</li>
+    <li>그러나 선택된 후보는 contact ROI와 uniform이 80% 같고, lifted paired 8 vs 6 (p = 0.79). thin만 보면 contact 8 vs 5, approach 9 vs 4, 2 mm 8 vs 3 (모두 n.s., 방향은 일관).</li>
+    <li>이유: planner는 통과 후보 중 신뢰도 1위를 고르는데 그 후보는 대개 여유가 커서 해상도와 무관. 해상도로 판정이 바뀌는 후보는 여유가 수 mm인 쪽에 몰려 있음 → 14쪽 깊이 보정.</li>
+  </ul>
+</div>
+</section>
+
+<!-- 12 -->
+<section class="slide">
+<h2>Dynamic: 관측 중 target 이동</h2>
+<figure style="flex: 0 0 auto">
+  <img src="dynamic.png" style="height: 54mm; width: auto; align-self: center" alt="">
+  <figcaption>12 frames 중 6번째에 target을 탁자 면에서 3–8 cm 밀고 ±30° 회전 후 settle. stale: 12 frames 누적 (옛 위치의 유령 점 포함). update: 밀린 뒤 6 frames만 (이동 감지 후 지도 재시작의 상한). 장면군당 30 scenes (평가 색인 100–129).</figcaption>
+</figure>
+<div class="row" style="margin-top: 2mm">
+  <div style="width: 42%">
+  <table style="font-size: 10.5pt">
+      <thead><tr><th>lifted (120 scenes)</th><th>ideal<br>stale</th><th>ideal<br>update</th><th>stereo<br>stale</th><th>stereo<br>update</th></tr></thead>
+      <tr><td>판정 없음</td><td>0.11</td><td>0.23</td><td>0.13</td><td>0.26</td></tr>
+      <tr><td>uniform R1</td><td>0.24</td><td class="b">0.47</td><td>0.22</td><td class="b">0.38</td></tr>
+      <tr><td>uniform R2</td><td>0.23</td><td>0.32</td><td>0.21</td><td>0.15</td></tr>
+      <tr><td>contact ROI R2</td><td>0.24</td><td>0.31</td><td>0.19</td><td>0.12</td></tr>
+      <tr class="sep"><td>true surfaces R1</td><td>0.28</td><td>0.49</td><td>0.21</td><td>0.45</td></tr>
+    </table>
+  </div>
+  <div style="width: 58%">
+    <ul style="font-size: 10.5pt">
+      <li><b>stale은 후보부터 틀림</b>: target 점군에 옛 위치의 유령 점이 섞여 GraspGenX가 두 위치 사이를 잡음 → 정답 표면 판정으로도 0.28. update vs stale (uniform R1): 31 vs 4 (ideal), 24 vs 4 (stereo), p &lt; 0.001.</li>
+      <li><b>update는 view가 6개뿐</b> → 안 본 공간이 늘어 R2 기권 증가 (stereo 0.15). 버리기만 하면 부족하고, 이동 후 다시 보거나 옛 frame의 target 점을 추적으로 옮겨 써야 함 (FoundationPose).</li>
+      <li>shelf에서 R1 hit 50–60%는 dynamic에서도 그대로, R2가 10% 이하로 줄임.</li>
+      <li>IA3R 관점: 지도는 "언제 무엇을 버릴지"를 알아야 함 — 이동 감지 → target 영역·ROI 재시작 → 재관측.</li>
+    </ul>
+  </div>
+</div>
+</section>
+
+<!-- 13 -->
+<section class="slide">
+<h2>Pick &amp; place, 여러 물체 연속 집기</h2>
+<div class="row grow">
+  <div style="width: 50%">
+    <h3>Pick &amp; place (쟁반 16 × 16 cm, 벽 6 cm)</h3>
+    <table style="font-size: 10.5pt">
+      <thead><tr><th>placed / scenes (ideal)</th><th>clutter</th><th>thin</th><th>placed | lifted</th></tr></thead>
+      <tr><td>판정 없음</td><td>6/30</td><td>6/30</td><td>12/21</td></tr>
+      <tr><td>uniform R2</td><td class="b">13/30</td><td>12/30</td><td>25/35</td></tr>
+      <tr><td>contact ROI R2</td><td>12/30</td><td class="b">13/30</td><td>25/32</td></tr>
+      <tr class="sep"><td>true surfaces R1</td><td>11/30</td><td>13/30</td><td>24/35</td></tr>
+    </table>
+    <ul style="font-size: 10.5pt">
+      <li>들어 올린 뒤 30 cm 높이로 옮겨 쟁반 위에서 놓음 (놓는 경로·자세는 판정 안 함). stereo도 비슷 (uniform R2 23/60).</li>
+      <li>lifted 다음 단계 손실: clutter는 작음 (uniform R2 13/15), <b>thin은 큼 (12/20)</b> — 가장자리를 집은 납작한 물체가 운반 중 미끄러짐. 얇은 물체는 "집기"보다 "들고 있기"가 병목.</li>
+      <li>판정 없음은 hit 때문에 lifted부터 낮음 (21/60).</li>
+    </ul>
+  </div>
+  <div style="width: 50%">
+    <h3>clutter 비우기 (하나씩, 매번 재관측)</h3>
+    <table style="font-size: 10.5pt">
+      <thead><tr><th>20 scenes, 149 objects (ideal)</th><th>uniform R2</th><th>판정 없음</th></tr></thead>
+      <tr><td>집어서 치운 물체</td><td class="b">91 (61%)</td><td>77 (52%)</td></tr>
+      <tr><td>시도 (실행 / 기권)</td><td>208 (193 / 14)</td><td>209 (209 / 0)</td></tr>
+      <tr><td>실행당 lifted</td><td class="b">0.47</td><td>0.37</td></tr>
+      <tr><td>접근 중 hit</td><td class="b">3</td><td>79</td></tr>
+      <tr class="sep"><td>장면별 더 많이 치움</td><td>11</td><td>6 (같음 3, p = 0.33)</td></tr>
+    </table>
+    <ul style="font-size: 10.5pt">
+      <li>매번: 남은 물체 중 가장 높은 것 (pile 위부터) → 12 frames 재관측 → GraspGenX → 판정 → 실행. 들린 물체는 장면에서 제거, 실패하면 다음 물체 먼저 (시도 = 물체 수 + 3).</li>
+      <li>지도 판정은 연속 작업에서도 충돌을 거의 없앰 (79 → 3). 판정 없음은 충돌로 이웃을 흐트러뜨려 이후 시도도 어려워짐.</li>
+      <li>다 치운 장면은 1/20: 실패는 큰 상자·캔에 몰림 (wood block 14, pudding box 12, cracker box 11, 캔 22회). 85 mm 그리퍼 한계 + GraspGenX 후보 품질.</li>
+      <li>버그 수정: 처음 실행은 lift 판정이 항상 첫 target만 봐서 9/149로 나옴 → target 전환 (set_target) 후 재실행.</li>
+    </ul>
+  </div>
+</div>
+</section>
+
+<!-- 14 -->
+<section class="slide">
+<h2>추가로 확인한 방향</h2>
+<div class="row">
+  <div style="width: 44%">
+    <h3>① bin: 후보를 신뢰도로 자르지 않기</h3>
+    <p class="note" style="margin-bottom: 1.5mm">5쪽 가설: 상위-100 컷이 가능한 후보를 버림. 같은 100 scenes에서 4000개 생성, cone 안 전체(평균 514개)에 판정.</p>
+    <table class="nw" style="font-size: 9.5pt">
+      <thead><tr><th>bin, ideal</th><th>lifted</th><th>abstain</th><th>hit</th><th>paired</th></tr></thead>
+      <tr><td>가능 후보 0인 장면</td><td colspan="4" class="l">55/97 → <b>36/97</b> (stereo 44 → 21)</td></tr>
+      <tr><td>uniform R1</td><td>26 → <b>33</b></td><td>54 → 34</td><td>3 → 12</td><td>8 vs 1, p = 0.04</td></tr>
+      <tr><td>uniform R2</td><td>22 → <b>29</b></td><td>60 → 47</td><td>2 → 5</td><td>7 vs 0, p = 0.02</td></tr>
+      <tr><td>true surfaces R1</td><td>24 → 32</td><td>58 → 39</td><td>1 → 3</td><td>8 vs 0, p = 0.008</td></tr>
+    </table>
+    <p class="note">→ 채택 권장. 신뢰도 낮은 후보까지 보므로 R1의 거짓 free가 hit로 나옴 (3 → 12), R2는 5로 억제. 그래도 lifted 0.33 — bin의 남은 병목은 grasp 품질.</p>
+    <h3>③ 안 본 공간의 종류 (7쪽)</h3>
+    <p class="note">시야 밖만 판정을 바꿈. "손가락 뒤·stereo 구멍"까지 막으면 기권만 늘어남 → R2는 비율 하나로 충분.</p>
+  </div>
+  <div style="width: 56%">
+    <h3>② 깊이 보정: 지도가 허락하는 만큼 더 넣기</h3>
+    <p class="note" style="margin-bottom: 1.5mm">11쪽 가설: 해상도는 여유 수 mm인 결정에서만 차이. 고른 후보를 접근 방향으로 +1/2/3 cm, 연속으로 통과하는 가장 깊은 것 실행. calibration 사전 확인 (정답 가능 후보 실행): shelf 0.52 → 0.62, clutter 0.71 → 0.78, bin 0.34 → 0.29. 평가 장면군당 50.</p>
+    <table style="font-size: 9.5pt">
+      <thead><tr><th>R2</th><th>lifted<br>ideal</th><th>lifted<br>stereo</th><th>깊이 mm<br>ideal / stereo</th><th>거짓 free<br>깊은 후보</th></tr></thead>
+      <tr><td>thin uniform</td><td>0.78</td><td>0.78</td><td>0</td><td>–</td></tr>
+      <tr><td>thin uniform +deep</td><td>0.76</td><td>0.74</td><td>3.2 / 4.3</td><td>3.9%</td></tr>
+      <tr><td>thin contact ROI +deep</td><td class="b">0.82</td><td class="b">0.80</td><td class="b">2.3 / 2.4</td><td class="b">0.7%</td></tr>
+      <tr><td>thin true surfaces +deep</td><td>0.84</td><td>0.82</td><td>2.3 / 1.3</td><td>–</td></tr>
+      <tr class="sep"><td>shelf uniform → +deep</td><td style="white-space: nowrap">0.32 → 0.34</td><td style="white-space: nowrap">0.16 → 0.26</td><td>25.6 / 19.1</td><td>0.8%</td></tr>
+      <tr><td>shelf true → +deep</td><td style="white-space: nowrap">0.34 → 0.42</td><td style="white-space: nowrap">0.28 → 0.32</td><td>24.6 / 23.7</td><td>–</td></tr>
+    </table>
+    <ul class="note" style="font-size: 10.5pt">
+      <li>thin: 5 mm 지도는 탁자를 실제보다 멀게 봐서 더 깊이 넣음 (3.2 vs 정답 2.3 mm). contact ROI는 정답과 같은 깊이를 고름 → <b>해상도가 결정을 바꾸는 첫 경우</b>. lifted는 4 vs 1 (n = 50, n.s.).</li>
+      <li>shelf: 깊이 보정 자체가 효과 (얕은 grasp 문제), 지도 간 차이 없음. clutter: 효과 없음.</li>
+    </ul>
+  </div>
+</div>
+</section>
+
+<!-- 15 -->
+<section class="slide">
+<h2>실험 중 수정 사항</h2>
+<p>원인 분석은 calibration scenes (장면군당 0–19), 수정 후 평가 scenes (100–199)에서 한 번 측정. 앞의 결과는 모두 수정 후 값.</p>
+<table style="font-size: 10.5pt">
+  <thead><tr><th style="white-space: nowrap">Issue</th><th class="l">Cause</th><th class="l">Fix</th><th class="l">Effect</th></tr></thead>
+  <tr><td>안 본 공간 과대</td><td class="l">물체 없는 배경 pixel은 depth 없음 → 그 ray가 지나는 공간도 "안 봄"</td><td class="l">2.5 m 이내 표면 없는 pixel은 2.5 m까지 free (실제 방은 바닥·벽이 보임)</td><td class="l">정상 후보의 안 본 비율 59% → 19% (clutter 예)</td></tr>
+  <tr><td>판정 밖 이동</td><td class="l">마지막 10 cm만 판정, 관측 시작점→pregrasp 이동은 판정 없음</td><td class="l">25 cm 직선 진입 전체를 판정·실행 (속도 동일)</td><td class="l">정답 planner R1 hit (ideal): shelf 45% → 16%, clutter 20% → 0, bin 15% → 0</td></tr>
+  <tr><td>R2 고정 상한</td><td class="l">1 cm³ 상한: 정상 후보도 대부분 시야 밖 공간을 지남</td><td class="l">비율 임계값 τ, calibration에서 결정</td><td class="l">τ = 0.4</td></tr>
+  <tr><td>τ 적용 실수</td><td class="l">10 cm 진입에서 고른 τ = 0.6으로 본 실험 시작</td><td class="l">중단, τ = 0.4로 처음부터 재실행, scene마다 τ 기록</td><td class="l">모든 결과 τ = 0.4</td></tr>
+  <tr><td>GPU 메모리</td><td class="l">worker마다 EGL context 3개가 YCB texture를 각각 올림 (1.3–2.3 GB/worker)</td><td class="l">RGB·segmentation context 공유, GPU 작업은 semaphore 1개, OOM 시 재시도</td><td class="l">400 scenes 오류 0</td></tr>
+  <tr><td>고정물 이름</td><td class="l">shelf 판·벽이 모두 "shelf"로 합쳐짐</td><td class="l">part 단위 이름 (shelf_top, bin_wallx0 …)</td><td class="l">지지면 규칙과 충돌 부위 집계 가능</td></tr>
+  <tr><td>연속 집기 lift 판정</td><td class="l">execute가 항상 장면의 첫 target을 들었는지 확인</td><td class="l">set_target으로 매 시도의 물체로 전환, 재실행</td><td class="l">9/149 → 91/149 (단일 target 실험은 영향 없음)</td></tr>
+  <tr><td>GraspGenX 최소 점</td><td class="l">입력 100점 이상이어도 내부 이상점 제거 후 100점 미만 (1/120 dynamic)</td><td class="l">"관측 부족"으로 처리, 해당 장면 재실행</td><td class="l">dynamic 120/120</td></tr>
+</table>
+</section>
+
+<!-- 16 -->
+<section class="slide">
+<h2>Summary, limitations, discussion</h2>
+<div class="row grow">
+  <div style="width: 52%">
+    <h3>Summary</h3>
+    <ul style="font-size: 11pt">
+      <li><b>구성</b>: GraspGenX + 지도 충돌 판정이 필수 (단독은 접근 충돌 58%). 후보는 cone + 1000개. bin은 상위-100 컷 제거로 lifted 26 → 33.</li>
+      <li><b>규칙</b>: 지지면 허용(R1)과 안 본 공간 차단(R2)이 장면군별로 가장 큰 차이. R2는 안전 ↔ 기권 trade-off.</li>
+      <li><b>ROI</b>: 같은 budget에서 거짓 free 후보를 1/3로 (위치 효과). 신뢰도 1위를 고르는 planner에서는 선택·성공이 그대로. 깊이 보정처럼 여유 mm를 쓰는 결정에서는 contact ROI가 정답과 같은 깊이를 고름 (thin).</li>
+      <li><b>dynamic</b>: 지도 갱신 없으면 후보부터 틀림 (lifted 0.24 vs 0.47). 갱신 후엔 view 부족 → 재관측 필요.</li>
+      <li><b>연속 작업</b>: clutter 연속 집기에서 판정이 충돌 79 → 3, 치운 물체 77 → 91/149. pick &amp; place의 손실은 thin 운반 단계 (12/20).</li>
+    </ul>
+    <h3>Limitations</h3>
+    <ul class="note" style="font-size: 10.5pt">
+      <li>분할 정답, 팔 없는 flange, 직선 진입만. 물체 질량·마찰 근사. stereo는 SGBM 오차만.</li>
+      <li>장면당 관측 1회 (active view 없음). 깊이 보정·bin 재실행은 장면군당 50–100으로 작음.</li>
+    </ul>
+  </div>
+  <div style="width: 48%">
+    <h3>Discussion</h3>
+    <ol style="font-size: 11pt">
+      <li>IA3R 비교의 planner: 신뢰도 1위 + 거부권(지금)에서는 해상도가 드러나지 않음. 여유를 쓰는 planner (깊이 보정, clearance-aware 선택)를 주 비교로 할지.</li>
+      <li>R2의 기권을 줄이는 방법: 기권 시 후보 방향에서 한 번 더 보기 (active view) — "interaction-adaptive" 관측 자체를 실험.</li>
+      <li>primary metric: lifted vs 접근 충돌 (안전) vs 거짓 free 후보 비율.</li>
+      <li>다음 단계 후보: thin + 깊이 보정을 장면 수 늘려 재측정 (현재 n = 50, 4 vs 1), SAM 2 분할, FoundationPose 추적 (dynamic), cuRobo 궤적, SceneReplica 배치로 실제 로봇.</li>
+    </ol>
+  </div>
+</div>
+</section>
+
+</body>
+</html>
