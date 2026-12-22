@@ -12,6 +12,9 @@ Per scene, until the table is clear or attempts run out (objects + 3):
               (an abstention skips it for this round)
 
     uv run --group sim --group gpu python scripts/clear_table.py --scenes 20 --jobs 4
+
+``--snapshots`` also saves an external view of the table before the first attempt and after each one
+(``<output>/snapshots/<scene>_<policy>_<attempt>.png``, attempt -1 = start; 12/22 meeting figure).
 """
 
 import argparse
@@ -27,7 +30,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from harder_study import labels_of, setup_worker  # noqa: E402
+from harder_study import labels_of, overview, setup_worker  # noqa: E402
 from scenario_smoke import FAMILIES, backproject, load_config, voxel_down  # noqa: E402
 
 PORT = 47031
@@ -118,6 +121,11 @@ def clear(job):
     lattice = gpu.body_lattice(body.parts, cfg["execute"]["pregrasp_m"], cfg["study"]["rules"]["lattice_m"])
     objects = [it.name for it in scene.items]
     log, skipped = [], set()
+    shots = job.get("snapshots")
+    if shots:  # fixed external camera on the pile (overview() parks the flange out of view; rendering only)
+        Path(shots).mkdir(parents=True, exist_ok=True)
+        pile = np.mean([scene.object_pose(n)[:3, 3] for n in objects], axis=0)
+        overview(scene, pile, Path(shots) / f"{index:03d}_{policy}_-1.png")
     for k in range(len(objects) + 3):
         on_table = [n for n in objects if n not in scene.removed
                     and scene.object_pose(n)[2, 3] > -0.05 and scene.object_pose(n)[0, 3] < 1.2]
@@ -132,6 +140,8 @@ def clear(job):
         if r["status"] != "executed" or not r.get("lifted"):
             skipped.add(target)
         log.append(r)
+        if shots:
+            overview(scene, pile, Path(shots) / f"{index:03d}_{policy}_{k}.png")
     picked = len(scene.removed)
     fallen = sum(1 for n in objects if n not in scene.removed and scene.object_pose(n)[2, 3] < -0.05)
     scene.close()
@@ -154,6 +164,7 @@ def main():
     parser.add_argument("--scenes", type=int, default=20)
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--output", type=Path, default=ROOT / "outputs" / "harder_scenarios" / "study" / "clear")
+    parser.add_argument("--snapshots", action="store_true", help="save a table view before and after each attempt")
     args = parser.parse_args()
     cfg = load_config(args.config)
     args.output.mkdir(parents=True, exist_ok=True)
@@ -161,8 +172,9 @@ def main():
     from ia3r import graspgenx
 
     g, st = cfg["graspgenx"], cfg["study"]
-    jobs = [dict(cfg=cfg, index=i, policy=p, port=PORT) for i in range(args.start, args.start + args.scenes)
-            for p in ("map", "none")]
+    shots = str(args.output / "snapshots") if args.snapshots else None
+    jobs = [dict(cfg=cfg, index=i, policy=p, port=PORT, snapshots=shots)
+            for i in range(args.start, args.start + args.scenes) for p in ("map", "none")]
     def done(j):
         path = args.output / f"{j['index']:03d}_{j['policy']}.json"
         return path.exists() and "error" not in json.loads(path.read_text())
