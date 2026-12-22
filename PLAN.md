@@ -1,7 +1,7 @@
 # SNU-VGI 연구 계획
 
 - **주제** · Interaction-Adaptive 3D Representation
-- **기준** · 12/22 갱신 · GPU 본 실험(§10.7): YCB 4 장면군 400장면에서 GraspGenX 후보 + 판정 규칙 R0/R1/R2 + 같은 budget의 균일 vs ROI 지도, dynamic 120장면, pick and place 60장면, bin 후보 재실행, 깊이 보정, 연속 집기. 같은 날 앞서 · 회의 피드백(더 어려운 시나리오, GraspGenX, YCB) 조사와 준비: YCB 78개 MuJoCo 자산, GraspGenX 추론 연결, 4개 장면군 + 2개 수식어 생성기와 스모크(§10.1–10.6). 12/14 · 지도 계획 기권 원인 진단(ideal 깊이 렌더링 오류, 패드 접촉 판정의 한쪽 시점 문제), 판정·예산·자유 공간 검사 GPU 이전, 새 seed 400장면에서 균일 vs ROI 파지 성공률(§8.3 7단계). 12/13 · 정답 형상을 아는 MuJoCo 시뮬레이션 60장면에서 균일 vs ROI의 그립 근처 형상·판정과 물리 파지 성공률 비교(§8.3 6단계). 12/12 · 작업공간을 로봇 도달 구로 바꿔 시나리오 A 기준선 재생성, 39개 에피소드 표 작성, 창 불일치 10건 재실행, 고정 평가 영역 확정, 같은 예산의 ROI 비교와 held-out 재선정, 판정 테스트 진단과 입력 정리(§8.3). 12/11 · 시나리오 A 데이터 확보와 균일 지도 기준선. 12/10 · DROID 11개 에피소드 실험, 지도교수 피드백, 공개 DROID 태스크·갤러리 조사
+- **기준** · 12/22 저녁 · uniform vs ROI-adaptive, ROI 방식 6종 400장면(§10.8). 용어: 베이스라인 uniform point cloud(uniform), 제안 방법 ROI-adaptive point cloud(ROI-adaptive). 같은 날 · GPU 본 실험(§10.7): YCB 4 장면군 400장면에서 GraspGenX 후보 + 판정 규칙 R0/R1/R2 + 같은 budget의 균일 vs ROI 지도, dynamic 120장면, pick and place 60장면, bin 후보 재실행, 깊이 보정, 연속 집기. 같은 날 앞서 · 회의 피드백(더 어려운 시나리오, GraspGenX, YCB) 조사와 준비: YCB 78개 MuJoCo 자산, GraspGenX 추론 연결, 4개 장면군 + 2개 수식어 생성기와 스모크(§10.1–10.6). 12/14 · 지도 계획 기권 원인 진단(ideal 깊이 렌더링 오류, 패드 접촉 판정의 한쪽 시점 문제), 판정·예산·자유 공간 검사 GPU 이전, 새 seed 400장면에서 균일 vs ROI 파지 성공률(§8.3 7단계). 12/13 · 정답 형상을 아는 MuJoCo 시뮬레이션 60장면에서 균일 vs ROI의 그립 근처 형상·판정과 물리 파지 성공률 비교(§8.3 6단계). 12/12 · 작업공간을 로봇 도달 구로 바꿔 시나리오 A 기준선 재생성, 39개 에피소드 표 작성, 창 불일치 10건 재실행, 고정 평가 영역 확정, 같은 예산의 ROI 비교와 held-out 재선정, 판정 테스트 진단과 입력 정리(§8.3). 12/11 · 시나리오 A 데이터 확보와 균일 지도 기준선. 12/10 · DROID 11개 에피소드 실험, 지도교수 피드백, 공개 DROID 태스크·갤러리 조사
 - **다음 검증** · 해상도가 드러나는 planner(깊이 보정 · clearance를 쓰는 선택)로 thin 장면 수를 늘려 재측정한다. R2 기권 시 후보 방향에서 다시 관측(active view)한다. SAM 2 분할, dynamic 추적(FoundationPose)(§10.7)
 - **원본** · [SNU-VGI Notion](https://app.notion.com/p/4149b1a4c721800c9531fdce1993828d?pvs=204)
 
@@ -623,3 +623,34 @@ C와 D는 **실제로 실행된 미래 궤적**으로 만든 `오프라인 oracl
 - 처음 실행에서는 `YcbScene.execute`가 lift를 항상 첫 target 기준으로 쟀다. 그래서 9/149가 나왔다. `set_target`을 추가하고 다시 돌렸다. 단일 target인 본 실험·dynamic·pick and place에는 영향이 없다.
 
 회의 자료는 [docs/meeting/1222](docs/meeting/1222/)에 있다(`meeting.html` → `IA3R_1222.pdf`, 그림 스크립트, `numbers.md`).
+
+### 10.8 uniform vs ROI-adaptive · ROI 방식 6종 (12/22 저녁)
+
+**용어.** 베이스라인은 uniform point cloud(uniform, 전체 5 mm voxel), 제안 방법은 ROI-adaptive point cloud(ROI-adaptive, ROI 안 2 mm, 밖은 남은 point로 균일)다. 모든 ROI-adaptive는 point 수를 uniform의 ±5% 안으로 맞췄다.
+
+**왜.** §10.7에서는 ROI를 한 방식(신뢰도 상위 10개 후보의 pad 주변)으로 고정했다. ROI를 어디에, 몇 개 후보에 두는지에 따라 결과가 달라지는지 확인했다.
+
+**구성.** `scripts/harder_study.py --roi-variants --deep`, 평가 장면 100–199 × 4 장면군 = 400장면, ideal·stereo, 판정 규칙 R2 하나, 오류 0. worker 5개로 약 111분 걸렸다. 분석과 그림은 `docs/meeting/1222/roi_numbers.py` → `roi_numbers.md`.
+
+| ROI 방식 | 정의 | 판정 오류 % ideal / stereo | thin lifted, 깊이 보정, ideal (uniform 0.67) |
+| --- | --- | ---: | ---: |
+| uniform | 5 mm 전체 | 2.56 / 1.58 | – |
+| contact (top 10) | R2 통과 우선 신뢰도 상위 10개 후보의 pad box + 2 cm | 0.80 / 0.68 | 0.75 (10 vs 2, p 0.04) |
+| contact (top 3) | 상위 3개 | 1.15 / 0.84 | 0.77 (12 vs 2, p 0.01) |
+| contact (top 30) | 상위 30개 | 0.79 / 0.65 | 0.75 (10 vs 2, p 0.04) |
+| fingertip | 상위 10개의 손가락 끝 1.2 cm + 끝 너머 1.5 cm | 1.14 / 0.82 | 0.76 (13 vs 4, p 0.05) |
+| approach path | 상위 3개의 열린 그리퍼 외곽 × 25 cm 진입 | 0.94 / 0.73 | 0.75 (11 vs 3, p 0.06) |
+| uncertain | uniform clearance가 규칙 임계값 ±5 mm 안인 후보(장면당 평균 25.5개) 중 상위 10개 | 0.84 / 0.69 | 0.75 (10 vs 2, p 0.04) |
+| shifted (대조군) | contact를 12 cm 옆으로 | 2.58 / 1.74 | 0.68 |
+| 2 mm 전체 (상한, 약 6× point) | – | 0.49 / 0.56 | 0.74 (10 vs 3, p 0.09) |
+
+판정 오류는 후보 100개 중 지도에서는 R2 통과, 정답 표면에서는 실패인 비율이다. 괄호는 그 방식만 들어 올린 장면 / uniform만 들어 올린 장면(sign test)이며, 방식 6개를 각각 검정해 다중비교 보정은 하지 않았다.
+
+- **판정.** 모든 ROI-adaptive가 판정 오류를 1/2–1/3로 줄였고, 옮긴 ROI는 uniform과 같았다. 효과는 ROI 위치에서 온다. 덮는 후보가 많을수록 정확했다(top 3 → top 10). 손가락 끝만 덮으면 덜 줄었다. 잘못 거부하는 비율(ideal 7.1%, stereo 16%)은 어느 방식에서도 그대로였다. 거부의 대부분은 안 본 공간(R2) 때문이다.
+- **success.** 통과한 후보 중 신뢰도 1위만 고르면 ideal lifted 0.42 → 0.43–0.44로 유의하지 않다(고른 후보 76–78% 동일). 지도의 mm 여유를 쓰는 깊이 보정에서 thin ideal은 +8–10%p였다. 넣은 깊이는 3.7 → 2.3 mm였다(정답 표면 판정 1.5 mm). clutter·shelf·bin에서는 차이가 없었다.
+- **stereo.** 깊이 보정에서 ROI-adaptive가 오히려 낮았다(전체 0.39 → 0.36, contact 3 vs 16 장면). 2 mm 전체도 똑같이 낮아서(3 vs 14), ROI 위치가 아니라 세밀한 해상도의 문제다. 기권이 0.42 → 0.45로 늘었다. 세밀한 지도가 stereo noise 점까지 보존해서일 가능성이 있지만, 확인하지는 않았다.
+- **남은 격차.** 정답 표면 판정은 ideal 0.48, stereo 0.44이고 uniform은 0.42, 0.35였다. 이 격차의 대부분은 관측 오류에서 오며, 해상도로는 메워지지 않는다.
+
+**다음.** stereo에서 ROI 안 point를 다중 frame 평균·outlier 제거한 뒤 다시 잰다. mm 여유를 쓰는 과제(얇은 물체, 좁은 틈, 삽입)를 늘린다.
+
+회의 자료는 7쪽으로 줄였다([docs/meeting/1222](docs/meeting/1222/), `meeting.html` → `IA3R_1222.pdf`). 그림은 `roi_variants_fig.py`, `roi_numbers.py`, `film_fig.py`로 만든다.

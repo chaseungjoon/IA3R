@@ -145,6 +145,10 @@ study:
     approach_k: 3                    # approach ROI: open-gripper envelope swept pregrasp → grasp, top 3 of those
     approach_margin_m: 0.01
     shift_m: 0.12                    # control: contact ROI moved sideways
+    top_k_variants: [3, 30]          # --roi-variants: contact ROI over fewer / more candidates
+    tip_margin_m: 0.01               # fingertip ROI: the last 1.2 cm of each pad and 1.5 cm past the tips, + this
+    uncertain_band_m: 0.005          # uncertain ROI: candidates whose uniform-map clearance is within one uniform
+                                     # voxel of the rule threshold (the decisions resolution can flip)
   budget:
     uniform_voxel_m: 0.005
     reference_voxel_m: 0.002

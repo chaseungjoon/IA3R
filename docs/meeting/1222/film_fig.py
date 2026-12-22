@@ -134,7 +134,7 @@ def thin():
     true = R.npz["gt_support"][first] * 1000
     print(f"thin_136 #{first + 1}: uniform map {est['uniform']:+.1f} mm, contact ROI {est['contact']:+.1f} mm, "
           f"truth {true:+.1f} mm; contact choice #{c['choice'] + 1} truth {c['chosen_true_support_mm']:+.1f} mm")
-    for label, row in (("uniform 5 mm map", u), ("contact ROI map", c)):
+    for label, row in (("uniform", u), ("ROI-adaptive (contact)", c)):
         assert row["depth_mm"] == 0.0
         shots, out = R.film(R.pose(row["choice"]), cam)
         check(R, row, out)

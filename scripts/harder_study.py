@@ -49,6 +49,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from scenario_smoke import FAMILIES, backproject, load_config, voxel_down  # noqa: E402
 
 MAPS = ("uniform", "contact", "shifted_contact", "approach", "reference")
+# --roi-variants: more ways to place the same-budget ROI (12/22 follow-up), all checked with rule R2 only
+VARIANT_MAPS = ("uniform", "contact", "contact_k3", "contact_k30", "fingertip", "approach", "uncertain",
+                "shifted_contact", "reference")
 RULES = ("R0", "R1", "R2")
 PORT = 47021
 
@@ -211,7 +214,7 @@ def run_scene(job):
         scene_row.update(c_row)
         if len(target_cloud) < 100:
             scene_row[f"{condition}_status"] = "target barely observed"
-            for planner in (*[f"{m}" for m in MAPS], "truth", "top"):
+            for planner in (*(VARIANT_MAPS if opts.get("roi_variants") else MAPS), "truth", "top"):
                 for r in RULES:
                     rows.append(dict(scene=sid, family=family, condition=condition, planner=planner, rule=r,
                                      abstain=True, lifted=False, clean=False, observed=False))
@@ -225,7 +228,7 @@ def run_scene(job):
             out = None
         if out is None:
             scene_row[f"{condition}_status"] = "target barely observed"
-            for planner in (*MAPS, "truth", "top"):
+            for planner in (*(VARIANT_MAPS if opts.get("roi_variants") else MAPS), "truth", "top"):
                 for r in RULES:
                     rows.append(dict(scene=sid, family=family, condition=condition, planner=planner, rule=r,
                                      abstain=True, lifted=False, clean=False, observed=False))
@@ -239,7 +242,7 @@ def run_scene(job):
                           f"{condition}_candidates": len(cands)})
         if not len(cands):
             scene_row[f"{condition}_status"] = "no candidate in the approach cone"
-            for planner in (*MAPS, "truth", "top"):
+            for planner in (*(VARIANT_MAPS if opts.get("roi_variants") else MAPS), "truth", "top"):
                 for r in RULES:
                     rows.append(dict(scene=sid, family=family, condition=condition, planner=planner, rule=r,
                                      abstain=True, lifted=False, clean=False, observed=True))
@@ -282,7 +285,7 @@ def run_scene(job):
         maps = dict(uniform=uniform_map(xyz, np.zeros_like(xyz, dtype=np.uint8), budget["uniform_voxel_m"]))
         tree = cKDTree(xyz)
         label_of = lambda mp: lab[tree.query(mp.xyz, workers=2)[1]]  # noqa: E731
-        coarse, _, _ = verdicts(maps["uniform"].xyz, label_of(maps["uniform"]))
+        coarse, c_other, c_sup = verdicts(maps["uniform"].xyz, label_of(maps["uniform"]))
         ranked = list(np.flatnonzero(coarse["R2"][:K])) + list(np.flatnonzero(~coarse["R2"][:K]))
         top = np.array(ranked[: st["rois"]["top_k"]])
         half = pad_half + st["rois"]["contact_margin_m"]
@@ -295,6 +298,23 @@ def run_scene(job):
                                               pinch - half, pinch + half),
                     approach=PoseBoxes(cands[top[: st["rois"]["approach_k"]]],
                                        body.lo - [grow, grow, travel + grow], body.hi + grow))
+        if opts.get("roi_variants"):
+            ro = st["rois"]
+            for k in ro["top_k_variants"]:
+                rois[f"contact_k{k}"] = PoseBoxes(cands[np.array(ranked[:k])], pinch - half, pinch + half)
+            # fingertip: last 1.2 cm of the pads to 1.5 cm beyond the tips (where pads meet supports / neighbours)
+            tip_z = pinch[2] + pad_half[2]
+            m = ro["tip_margin_m"]
+            rois["fingertip"] = PoseBoxes(cands[top],
+                                          np.array([-pad_half[0] - m, -pad_half[1] - 0.011 - m, tip_z - 0.012 - m]),
+                                          np.array([pad_half[0] + m, pad_half[1] + 0.011 + m, tip_z + 0.015 + m]))
+            # uncertain: candidates whose uniform-map verdict sits within one voxel of the threshold, by confidence
+            band = ro["uncertain_band_m"]
+            unsure = ((np.abs(c_other[:K] - rule["margin_m"]) < band)
+                      | (np.abs(c_sup[:K] + rule["support_allow_m"]) < band)) & observed_ok[:K]
+            pick = np.flatnonzero(unsure)[: st["rois"]["top_k"]]
+            scene_row[f"{condition}_uncertain_n"] = int(unsure.sum())
+            rois["uncertain"] = PoseBoxes(cands[pick if len(pick) else top], pinch - half, pinch + half)
         target_n = len(maps["uniform"])
         with gpu.slot():
             insides = {n: gpu.pose_boxes_contains(rois[n], xyz) for n in rois}
@@ -360,7 +380,7 @@ def run_scene(job):
         for name, mp in maps.items():
             ok, other, sup = verdicts(mp.xyz, label_of(mp))
             verdict_dump |= {f"{name}_other": other, f"{name}_support": sup}
-            for r in RULES:
+            for r in (("R2",) if opts.get("roi_variants") else RULES):
                 t, o = truth_ok[r][:K], ok[r][:K]
                 record(name, r, ok[r], dict(false_free=float(np.mean(o & ~t)), false_blocked=float(np.mean(~o & t)),
                                             agree=float(np.mean(o == t)),
@@ -439,6 +459,8 @@ def main():
     parser.add_argument("--keep", type=int, help="override study.candidates.keep (-1: every candidate in the cone)")
     parser.add_argument("--deep", action="store_true", help="add '<map>+deep' planners: push the chosen candidate "
                         "as far along its approach (study.deep_m) as the map still allows")
+    parser.add_argument("--roi-variants", action="store_true", help="compare more ROI placements "
+                        "(VARIANT_MAPS), rule R2 only")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     cfg = load_config(args.config)
@@ -451,7 +473,8 @@ def main():
     (output / "scenes").mkdir(parents=True, exist_ok=True)
     baseline = yaml.safe_load((ROOT / "configs" / "baseline_scenario_a.yaml").read_text())
     opts = dict(pick_place=args.pick_place, dynamic=args.dynamic, output=str(output), port=PORT,
-                stereo=baseline["stereo"], save_candidates=not args.no_candidates, deep=args.deep)
+                stereo=baseline["stereo"], save_candidates=not args.no_candidates, deep=args.deep,
+                roi_variants=args.roi_variants)
     families = FAMILIES if args.family == "all" else (args.family,)
     jobs = [dict(family=f, index=i, cfg=cfg, opts=opts, tag=tag, overview=i - args.start < args.overviews)
             for i in range(args.start, args.start + args.scenes) for f in families]

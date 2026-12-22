@@ -92,11 +92,11 @@ def main():
     tl = local(truth)
     slab = lambda q: np.abs(q[:, 0]) <= 0.004  # noqa: E731
     for ax, mp, name in (
-        (axes[0], uni, f"uniform 5 mm ({len(uni):,} points)"),
+        (axes[0], uni, f"uniform: 5 mm everywhere ({len(uni):,} points)"),
         (
             axes[1],
             con,
-            f"contact ROI: {sol['contact']['inner_voxel_m'] * 1000:.0f} mm inside, "
+            f"ROI-adaptive: {sol['contact']['inner_voxel_m'] * 1000:.0f} mm inside, "
             f"{sol['contact']['outer_voxel_m'] * 1000:.1f} mm outside ({len(con):,})",
         ),
     ):
