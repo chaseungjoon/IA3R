@@ -8,8 +8,9 @@ a region of interest, using DROID wrist-camera recordings and MuJoCo grasping sc
 
 | Resource | What it covers |
 | --- | --- |
-| [Research plan](PLAN.md) | Study design, related work and next steps (Korean) |
-| [Harder scenarios](PLAN.md#10-더-어려운-시나리오--1222-회의-피드백) | 12/22 feedback: YCB clutter, shelf, bin and thin-object scenes, pick and place, dynamic targets, GraspGenX candidates, uniform vs ROI-adaptive point clouds with six ROI placements on 400 scenes (PLAN.md §10; meeting slides [docs/meeting/1222](docs/meeting/1222/IA3R_1222.pdf)) |
+| [Research plan](PLAN.md) | Current plan: problem, tasks, method, experiments (Korean) |
+| [Plan up to 12/22](docs/PLAN_1222.md) | Earlier study design and results. `PLAN.md §n` in code and docs refers to this file |
+| [Harder scenarios](docs/PLAN_1222.md#10-더-어려운-시나리오--1222-회의-피드백) | 12/22 feedback: YCB clutter, shelf, bin and thin-object scenes, pick and place, dynamic targets, GraspGenX candidates, uniform vs ROI-adaptive point clouds with six ROI placements on 400 scenes (PLAN.md §10; meeting slides [docs/meeting/1222](docs/meeting/1222/IA3R_1222.pdf)) |
 | [December 15 meeting report](docs/meeting/1215/IA3R_1215_v2.pdf) | Scenario A in DROID and simulation. [HTML version](docs/meeting/1215/meeting_v2.html) |
 | [December 8 meeting report](docs/meeting/1208/IA3R_meeting_1208.pdf) | The CLVR and multi-episode wrist mapping experiments |
 | [Research talk](docs/presentation/201218-연구참여발표-차승준.pdf) | Slides and [talk script](docs/presentation/script.md) for the offline prototype |

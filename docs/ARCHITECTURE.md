@@ -1,6 +1,6 @@
 # Architecture
 
-The CLVR experiment uses the same prepared wrist RGB-D input and held-out views for every map. The [research plan](../PLAN.md) gives the experiment design in §4 and the [experiment guide](EXPERIMENTS.md) gives reproduction commands.
+The CLVR experiment uses the same prepared wrist RGB-D input and held-out views for every map. The [research plan](PLAN_1222.md) gives the experiment design in §4 and the [experiment guide](EXPERIMENTS.md) gives reproduction commands.
 
 ```mermaid
 flowchart TD

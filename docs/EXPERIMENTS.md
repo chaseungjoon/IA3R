@@ -1,7 +1,7 @@
 # Reproduce the experiments
 
 Run these commands from the repository root after [installing the workspace](../README.md#quick-start).
-The [research plan](../PLAN.md) has the study design and analysis.
+The [research plan](PLAN_1222.md) has the study design and analysis.
 
 - [CLVR wrist mapping](#clvr-wrist-mapping)
 - [Multi-episode meeting run](#multi-episode-meeting-run)
