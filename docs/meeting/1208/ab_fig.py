@@ -31,7 +31,7 @@ def draw(compare, output):
     masks, ev = config["masks"], config["evaluation"]
     box = Box(config["roi"]["manual_box_m"])
     maps = [load_xyz(compare / "clouds" / f"{name}.ply") for name in ("uniform", "manual")]
-    plt.rcParams["font.family"] = "Noto Sans CJK KR"
+    plt.rcParams["font.family"] = ["Noto Sans CJK KR", "Apple SD Gothic Neo"]
     fig, axes = plt.subplots(2, 4, figsize=(8.5, 4.55), layout="constrained")
     cmap = plt.get_cmap("turbo").with_extremes(bad="#e5e6e8")
     for row, observation in enumerate((48, 108)):

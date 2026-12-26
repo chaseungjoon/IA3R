@@ -7,6 +7,7 @@ import logging
 import os
 from pathlib import Path
 import resource
+import sys
 from time import perf_counter
 
 import cv2
@@ -467,7 +468,8 @@ def run_episode(directory, object_index, store, settings, output, times):
                            roi, frame_colors=True, title="Wrist fusion colored by contributing observation")
     visualize.evaluation(output / "figures" / "evaluation.png", per_frame, coverage)
     times["figures_s"] = perf_counter() - t
-    times["peak_rss_mib"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+    # ru_maxrss is in bytes on macOS and in KiB on Linux
+    times["peak_rss_mib"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (2**20 if sys.platform == "darwin" else 1024)
     times["opencv_threads"] = cv2.getNumThreads()
     times["resolution_px"] = settings["stereo"]["size"]
     return episode.metadata, metrics

@@ -18,9 +18,9 @@ Per scene (configs/scenario_a_sim.yaml, seeded):
 Writes maps.csv (scene × condition × map), scenes.csv, summary.md and figures/, and per scene the candidate-level
 checks (candidates/scene_NNN.npz) that scripts/diagnose_scenario_a_abstention.py reads.
 
-With torch + CUDA (uv sync --group gpu) the swept clearance, closing check, voxel budget search and free-space check
-run on the GPU (ia3r.gpu, checked against the CPU in tests/test_gpu.py); --cpu forces the CPU path. SGBM stays on
-the CPU.
+With torch + CUDA or Apple MPS (uv sync --group gpu) the swept clearance, closing check, voxel budget search and
+free-space check run on the GPU (ia3r.gpu, checked against the CPU in tests/test_gpu.py); --cpu forces the CPU path.
+SGBM stays on the CPU.
 
     uv sync --group sim --group gpu
     uv run python scripts/simulate_scenario_a.py --jobs 12
@@ -47,6 +47,7 @@ from scipy.stats import binomtest  # noqa: E402
 
 from ia3r import gpu  # noqa: E402
 from ia3r.artifacts import save_csv, save_json  # noqa: E402
+from ia3r.config import default_jobs  # noqa: E402
 from ia3r.decisions import (  # noqa: E402
     GripperBody,
     choose_grasp,
@@ -648,7 +649,9 @@ def figure(path, cfg, rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--config", type=Path, default=Path("configs/scenario_a_sim.yaml"))
-    parser.add_argument("--jobs", type=int, default=8)
+    parser.add_argument(
+        "--jobs", type=int, default=default_jobs(8), help="worker processes (default: as many as fit in RAM, at most 8)"
+    )
     parser.add_argument("--scenes", type=int, help="override the scene count")
     parser.add_argument("--output", type=Path, help="override the output directory")
     parser.add_argument("--seed", type=int, help="override the scene seed")

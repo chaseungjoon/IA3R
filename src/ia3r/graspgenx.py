@@ -174,7 +174,7 @@ def generate(
         cmd = [
             str(python),
             "-I",
-            str(ROOT / "scripts" / "graspgenx_cpu.py"),
+            str(ROOT / "scripts" / "graspgenx_infer.py"),
             str(src),
             str(dst),
             "--gripper",

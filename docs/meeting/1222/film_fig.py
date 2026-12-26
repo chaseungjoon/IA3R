@@ -5,7 +5,7 @@ checked against the outcome the study recorded.
                    chosen one closing and lifting
     film_thin.png  thin_136 (deep run): uniform vs ROI-adaptive (contact) choice, close-up on the fingertips
 
-    MUJOCO_GL=egl uv run --group sim --group gpu python docs/meeting/1222/film_fig.py
+    uv run --group sim --group gpu python docs/meeting/1222/film_fig.py
 """
 
 import sys
@@ -21,7 +21,7 @@ import numpy as np  # noqa: E402
 from matplotlib import pyplot as plt  # noqa: E402
 from replay import Replay, verdict_r2  # noqa: E402
 
-plt.rcParams["font.family"] = "Noto Sans CJK KR"
+plt.rcParams["font.family"] = ["Noto Sans CJK KR", "Apple SD Gothic Neo"]
 plt.rcParams["font.size"] = 11
 GREEN, RED, GOLD = (0.18, 0.62, 0.34, 0.9), (0.85, 0.15, 0.15, 0.55), (1.0, 0.75, 0.0, 1.0)
 

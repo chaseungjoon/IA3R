@@ -2,7 +2,7 @@
 
 Scenes are re-sampled from the study's seeds (deterministic), so the figure shows the evaluated scenes.
 
-    MUJOCO_GL=egl uv run --group sim python docs/meeting/1222/scenes_fig.py docs/meeting/1222/scenes.png
+    uv run --group sim python docs/meeting/1222/scenes_fig.py docs/meeting/1222/scenes.png
 """
 
 import argparse
@@ -10,7 +10,7 @@ import os
 import sys
 from pathlib import Path
 
-os.environ.setdefault("MUJOCO_GL", "egl")
+os.environ.setdefault("MUJOCO_GL", "cgl" if sys.platform == "darwin" else "egl")
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -63,7 +63,7 @@ def main():
     args = parser.parse_args()
     cfg = load_config(ROOT / "configs" / "harder_scenarios.yaml")
     cfg["_pick_place"] = False
-    plt.rcParams["font.family"] = "Noto Sans CJK KR"
+    plt.rcParams["font.family"] = ["Noto Sans CJK KR", "Apple SD Gothic Neo"]
     plt.rcParams["font.size"] = 10
     fig, axes = plt.subplots(2, 4, figsize=(13, 4.3), layout="constrained")
     for j, family in enumerate(("clutter", "shelf", "bin", "thin")):

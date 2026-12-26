@@ -64,7 +64,7 @@ def draw(index, output):
     error[both] = np.abs(stereo[both] - ideal[both]) * 1000
     lo, hi = np.nanpercentile(ideal, [2, 98])
 
-    plt.rcParams["font.family"] = "Noto Sans CJK KR"
+    plt.rcParams["font.family"] = ["Noto Sans CJK KR", "Apple SD Gothic Neo"]
     plt.rcParams["font.size"] = 9
     fig, axes = plt.subplots(1, 4, figsize=(11.0, 1.9), layout="constrained")
     cmap = plt.get_cmap("turbo").copy()

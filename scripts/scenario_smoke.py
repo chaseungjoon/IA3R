@@ -1,6 +1,6 @@
 """Smoke test of the harder YCB scenarios end to end (configs/harder_scenarios.yaml; PLAN.md §10). Rendering follows
-the config (`render.gl`: egl on the GPU, osmesa on the CPU); GraspGenX runs on the CPU here (scripts/harder_study.py
-is the full GPU study).
+the config (`render.gl`: egl / cgl on the GPU, osmesa on the CPU); GraspGenX runs on the CPU here
+(scripts/harder_study.py is the full GPU study).
 
 Per scene:
 1. scene      sample and settle a family (clutter / shelf / bin / thin), optionally with a tray (--pick-place)
@@ -42,6 +42,8 @@ def load_config(path):
     for key in ("assets", "ycb", "output"):
         merged[key] = str(ROOT / merged[key])
     merged["menagerie"] = str(ROOT / base["menagerie"])
+    if merged["render"]["gl"] == "auto":
+        merged["render"] = dict(merged["render"], gl="cgl" if sys.platform == "darwin" else "egl")
     return merged
 
 

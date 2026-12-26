@@ -11,7 +11,7 @@ from matplotlib.patches import FancyArrowPatch, FancyBboxPatch  # noqa: E402
 
 
 def draw(path):
-    plt.rcParams["font.family"] = "Noto Sans CJK KR"
+    plt.rcParams["font.family"] = ["Noto Sans CJK KR", "Apple SD Gothic Neo"]
     fig, ax = plt.subplots(figsize=(12.4, 4.5), layout="constrained")
     ax.set(xlim=(0, 12.4), ylim=(0, 4.5))
     ax.axis("off")

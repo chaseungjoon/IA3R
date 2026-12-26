@@ -106,7 +106,7 @@ def table(ix, cond, fams):
 
 
 def figures(ix):
-    plt.rcParams["font.family"] = "Noto Sans CJK KR"
+    plt.rcParams["font.family"] = ["Noto Sans CJK KR", "Apple SD Gothic Neo"]
     plt.rcParams["font.size"] = 11
     maps = ("uniform", *VARIANTS, "reference")
     colors = ["#7f8a99"] + ["#1f5fbf"] * 6 + ["#a7bde0", "#2e8b57"]

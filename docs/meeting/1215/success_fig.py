@@ -35,7 +35,7 @@ def draw(directory, output):
     planners = [(name, tr(ko, en), c) for name, ko, en, c in PLANNERS]
     rows = list(csv.DictReader((directory / "maps.csv").open()))
     n = len({r["scene"] for r in rows})
-    plt.rcParams["font.family"] = "Noto Sans CJK KR"
+    plt.rcParams["font.family"] = ["Noto Sans CJK KR", "Apple SD Gothic Neo"]
     plt.rcParams["font.size"] = 10
     fig, ax = plt.subplots(figsize=(7.6, 3.4), layout="constrained")
     width = 0.16

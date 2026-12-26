@@ -578,6 +578,8 @@ def summarize(scenes, rows, path):
 
 
 def main():
+    from ia3r.config import default_jobs
+
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--config", type=Path, default=ROOT / "configs" / "harder_scenarios.yaml")
     parser.add_argument("--family", default="all", choices=[*FAMILIES, "all"])
@@ -585,7 +587,9 @@ def main():
     parser.add_argument("--start", type=int, default=0)
     parser.add_argument("--pick-place", action="store_true")
     parser.add_argument("--dynamic", action="store_true")
-    parser.add_argument("--jobs", type=int, default=8)
+    parser.add_argument(
+        "--jobs", type=int, default=default_jobs(8), help="worker processes (default: as many as fit in RAM, at most 8)"
+    )
     parser.add_argument("--gpu-slots", type=int, default=1)
     parser.add_argument("--overviews", type=int, default=3, help="overview images for the first N scenes per family")
     parser.add_argument("--no-candidates", action="store_true", help="do not keep per-candidate arrays")
@@ -632,7 +636,7 @@ def main():
     print(f"{len(jobs)} scenes to run ({len(done)} done) → {output}", flush=True)
 
     sys.path.insert(0, str(ROOT / "src"))
-    from ia3r import graspgenx
+    from ia3r import gpu, graspgenx
 
     g = cfg["graspgenx"]
     ctx = multiprocessing.get_context("spawn")
@@ -641,7 +645,7 @@ def main():
     with graspgenx.Server(
         PORT,
         python=g["python"],
-        device="cuda",
+        device=gpu.DEVICE,
         gripper=g["gripper"],
         planner=g["planner"],
         num_grasps=st["candidates"]["num_grasps"],

@@ -1,4 +1,5 @@
-"""CUDA versions of the simulation's hot loops (torch). Each follows its CPU counterpart operation by operation:
+"""GPU versions of the simulation's hot loops (torch, on CUDA or Apple's MPS). Each follows its CPU counterpart
+operation by operation:
 
 - ``swept_clearance``  ia3r.decisions.GripperBody.swept_clearance, for many poses at once (float64)
 - ``closing``          ia3r.decisions.closing_check, for many poses at once (float64)
@@ -8,6 +9,9 @@
 The CPU stays the reference. tests/test_gpu.py checks every kernel against it; results agree up to floating-point
 rounding (a few ulp in a distance, never a different verdict in the tests). Stereo matching stays on the CPU: a
 CUDA matcher would compute different depth.
+
+MPS has no float64, so there the float64 kernels run in float32: clearances agree with the CPU to about 1e-8 m. The
+voxel cell index stays float64 (computed on the CPU, counted on the GPU), so the counts are exact there too.
 """
 
 from contextlib import contextmanager
@@ -19,12 +23,23 @@ try:
 except ImportError:  # the gpu dependency group is optional
     torch = None
 
-DEVICE = "cuda"
+
+def _device():
+    if torch is not None and torch.cuda.is_available():
+        return "cuda"
+    if torch is not None and torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
+DEVICE = _device()
+# The decision geometry is float64, except on Apple GPUs (MPS), which have no float64.
+FLOAT = None if torch is None else torch.float32 if DEVICE == "mps" else torch.float64
 _slots = None
 
 
 def available():
-    return torch is not None and torch.cuda.is_available()
+    return DEVICE != "cpu"
 
 
 def share(slots):
@@ -43,7 +58,10 @@ def slot():
         yield
     finally:
         try:
-            if torch is not None and torch.cuda.is_initialized():
+            if DEVICE == "mps":
+                torch.mps.synchronize()
+                torch.mps.empty_cache()
+            elif torch is not None and torch.cuda.is_initialized():
                 torch.cuda.synchronize()
                 torch.cuda.empty_cache()
         finally:  # always hand the slot back, even when the device is in an error state
@@ -52,7 +70,10 @@ def slot():
 
 
 def _t(array, dtype):
-    return torch.as_tensor(np.ascontiguousarray(array), device=DEVICE).to(dtype)
+    array = torch.as_tensor(np.ascontiguousarray(array))
+    if DEVICE == "mps":  # float64 has to be converted before the transfer
+        return array.to(dtype).to(DEVICE)
+    return array.to(DEVICE).to(dtype)
 
 
 def _local(poses, xyz):
@@ -72,15 +93,15 @@ def _box_sdf(local, lo, hi):
 
 def swept_clearance(parts, poses, xyz, travel, cap):
     """Per pose: GripperBody(parts).swept_clearance(pose, xyz, travel, cap)."""
-    lo = torch.as_tensor(np.array([p[0] for p in parts.values()]), dtype=torch.float64, device=DEVICE)
-    hi = torch.as_tensor(np.array([p[1] for p in parts.values()]), dtype=torch.float64, device=DEVICE)
+    lo = torch.as_tensor(np.array([p[0] for p in parts.values()]), dtype=FLOAT, device=DEVICE)
+    hi = torch.as_tensor(np.array([p[1] for p in parts.values()]), dtype=FLOAT, device=DEVICE)
     out = np.full(len(poses), float(cap))
     if not len(xyz) or not len(poses):
         return out
-    points = _t(xyz, torch.float64)
-    poses_t = _t(poses, torch.float64)
-    sweep = torch.tensor([0.0, 0.0, travel], dtype=torch.float64, device=DEVICE)
-    near_lo = lo.min(0).values - torch.tensor([cap, cap, travel + cap], dtype=torch.float64, device=DEVICE)
+    points = _t(xyz, FLOAT)
+    poses_t = _t(poses, FLOAT)
+    sweep = torch.tensor([0.0, 0.0, travel], dtype=FLOAT, device=DEVICE)
+    near_lo = lo.min(0).values - torch.tensor([cap, cap, travel + cap], dtype=FLOAT, device=DEVICE)
     near_hi = hi.max(0).values + cap
     step = _chunk(len(xyz))
     for start in range(0, len(poses), step):
@@ -90,10 +111,10 @@ def swept_clearance(parts, poses, xyz, travel, cap):
             continue
         near = local[pose, point]
         del local
-        d = torch.full((len(near),), float("inf"), dtype=torch.float64, device=DEVICE)
+        d = torch.full((len(near),), float("inf"), dtype=FLOAT, device=DEVICE)
         for b in range(len(lo)):
             d = torch.minimum(d, _box_sdf(near, lo[b] - sweep, hi[b]))
-        best = torch.full((min(step, len(poses) - start),), float(cap), dtype=torch.float64, device=DEVICE)
+        best = torch.full((min(step, len(poses) - start),), float(cap), dtype=FLOAT, device=DEVICE)
         best.scatter_reduce_(0, pose, d, reduce="amin")
         out[start : start + len(best)] = best.clamp(max=cap).cpu().numpy()
     return out
@@ -122,7 +143,7 @@ def closing(poses, xyz, region_lo, region_hi, pad_lo, pad_hi, gap, tolerance, la
         out["labelled"] = np.zeros(n, dtype=bool)
     if not len(xyz) or not n:
         return out
-    f64 = torch.float64
+    f64 = FLOAT
     points, poses_t = _t(xyz, f64), _t(poses, f64)
     region_lo, region_hi = _t(region_lo, f64), _t(region_hi, f64)
     pad_z = (float(pad_lo[2]), float(pad_hi[2]))
@@ -179,13 +200,14 @@ class VoxelCounter:
     on the GPU for the many counts of the budget search."""
 
     def __init__(self, xyz):
-        self.xyz = _t(np.asarray(xyz, dtype=float), torch.float64)
+        xyz = np.asarray(xyz, dtype=float)
+        self.xyz = torch.as_tensor(xyz) if DEVICE == "mps" else _t(xyz, torch.float64)
 
     def __call__(self, mask, voxel):
-        xyz = self.xyz if mask is None else self.xyz[_t(mask, torch.bool)]
+        xyz = self.xyz if mask is None else self.xyz[torch.as_tensor(np.asarray(mask, dtype=bool)).to(self.xyz.device)]
         if not len(xyz):
             return 0
-        cells = torch.floor(xyz / voxel).to(torch.int64)
+        cells = torch.floor(xyz / voxel).to(torch.int64).to(DEVICE)
         cells -= cells.min(dim=0).values
         span = cells.max(dim=0).values + 1
         if float(np.prod(span.cpu().numpy().astype(float))) >= 2**62:
@@ -235,10 +257,10 @@ def _matmul3(a, b):
 
 def pose_boxes_contains(boxes, xyz):
     """ia3r.roi.PoseBoxes.contains (float64): points inside the box [lo, hi] at any of its poses."""
-    points = _t(np.asarray(xyz, dtype=float), torch.float64)
-    lo, hi = _t(boxes.lo, torch.float64), _t(boxes.hi, torch.float64)
+    points = _t(np.asarray(xyz, dtype=float), FLOAT)
+    lo, hi = _t(boxes.lo, FLOAT), _t(boxes.hi, FLOAT)
     inside = torch.zeros(len(points), dtype=torch.bool, device=DEVICE)
-    for pose in _t(boxes.poses, torch.float64):
+    for pose in _t(boxes.poses, FLOAT):
         local = _matmul3(points - pose[:3, 3], pose[:3, :3])
         inside |= ((local >= lo) & (local <= hi)).all(dim=-1)
     return inside.cpu().numpy()

@@ -2,7 +2,7 @@
 run, re-simulated (replay.py); the ROI boxes are rebuilt from the saved candidates exactly as harder_study.py
 builds them and drawn translucent into an external view. Every map has the same point count as uniform.
 
-    MUJOCO_GL=egl uv run --group sim --group gpu python docs/meeting/1222/roi_variants_fig.py
+    MUJOCO_GL=egl uv run --group sim --group gpu python docs/meeting/1222/roi_variants_fig.py  # macOS: no MUJOCO_GL
 """
 
 import sys
@@ -89,7 +89,7 @@ def render(R, cam, poses, lo, hi, rgba=(0.12, 0.37, 0.75, 0.22)):
 
 
 def main():
-    plt.rcParams["font.family"] = "Noto Sans CJK KR"
+    plt.rcParams["font.family"] = ["Noto Sans CJK KR", "Apple SD Gothic Neo"]
     plt.rcParams["font.size"] = 11
     R = Replay("roi_variants", FAMILY, INDEX)
     cam = R.camera(0.62, 200, -58)

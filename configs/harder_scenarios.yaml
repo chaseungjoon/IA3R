@@ -11,7 +11,7 @@ ycb: data/sim/ycb
 assets: data/sim/ycb_mj
 output: outputs/harder_scenarios/smoke
 seed: 0
-render: {gl: egl}                    # GPU rendering (EGL); osmesa = CPU software rendering
+render: {gl: auto}                   # GPU rendering: egl on Linux, cgl on macOS; osmesa = CPU rendering (Linux only)
 
 table: {lo_m: [0.15, -0.45, -0.02], hi_m: [1.0, 0.45, 0.0]}
 object:

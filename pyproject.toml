@@ -22,7 +22,8 @@ members = ["baseline"]
 
 [tool.uv.sources]
 droid-fusion = { workspace = true }
-torch = { index = "pytorch-cu130" }
+# CUDA wheels on Linux/Windows; there are none for macOS, which takes the plain PyPI build
+torch = { index = "pytorch-cu130", marker = "sys_platform != 'darwin'" }
 
 [[tool.uv.index]]
 name = "pytorch-cu130"
@@ -37,7 +38,8 @@ sim = [
     "trimesh>=4.5",
     "coacd>=1.0.7",
 ]
-# CUDA kernels for the simulation's decision geometry, voxel budgets and free-space check (RTX 50xx needs cu128+)
+# torch kernels for the simulation's decision geometry, voxel budgets and free-space check: on CUDA (RTX 50xx needs
+# cu128+) or Apple's MPS
 gpu = [
     "torch>=2.14",
 ]

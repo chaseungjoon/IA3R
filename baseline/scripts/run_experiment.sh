@@ -7,4 +7,4 @@ for arg in "$@"; do
         --episode-dir|--episode-dir=*|--episode-uri|--episode-uri=*|--auto) source_args=(); break ;;
     esac
 done
-exec uv run --locked droid-fusion run "${source_args[@]}" "$@"
+exec uv run --locked droid-fusion run ${source_args[@]+"${source_args[@]}"} "$@"

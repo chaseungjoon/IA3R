@@ -11,4 +11,4 @@ for arg in "$@"; do
     esac
 done
 exec uv run --locked droid-fusion run --config configs/baseline_clvr_native.yaml \
-    "${source_args[@]}" --start-frame 32 --end-frame 120 --stride 4 "$@"
+    ${source_args[@]+"${source_args[@]}"} --start-frame 32 --end-frame 120 --stride 4 "$@"

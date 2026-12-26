@@ -2,6 +2,7 @@
 
 import logging
 import resource
+import sys
 from pathlib import Path
 from time import perf_counter
 
@@ -23,7 +24,8 @@ def _masks(config):
 
 
 def _peak_rss_mib():
-    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+    unit = 2**20 if sys.platform == "darwin" else 1024  # ru_maxrss is in bytes on macOS and in KiB on Linux
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / unit
 
 
 def _needs_path(config):

@@ -50,7 +50,7 @@ def draw(output):
         for e in yaml.safe_load((ROOT / "configs/scenario_a_episodes.yaml").read_text())["episodes"]
     }
     table = {r["id"]: r for r in csv.DictReader((ROOT / "outputs/scenario_a/episode_table/episodes.csv").open())}
-    plt.rcParams["font.family"] = "Noto Sans CJK KR"
+    plt.rcParams["font.family"] = ["Noto Sans CJK KR", "Apple SD Gothic Neo"]
     fig, axes = plt.subplots(2, 2, figsize=(7.2, 4.3), layout="constrained")
     with tempfile.TemporaryDirectory() as tmp:
         for row, (eid, camera, caption) in zip(axes, EXAMPLES, strict=True):

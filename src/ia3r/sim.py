@@ -7,10 +7,11 @@ is sampled exactly. Rendered depth is axial (OpenCV z); pixel (u, v) looks along
 """
 
 import os
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-os.environ.setdefault("MUJOCO_GL", "egl")
+os.environ.setdefault("MUJOCO_GL", "cgl" if sys.platform == "darwin" else "egl")
 
 import mujoco  # noqa: E402
 import numpy as np  # noqa: E402

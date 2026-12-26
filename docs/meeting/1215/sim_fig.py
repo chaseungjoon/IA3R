@@ -108,7 +108,7 @@ def draw(index, output, depth="ideal"):
     cu, cv = (cam @ k.T)[:, 0] / cam[:, 2], (cam @ k.T)[:, 1] / cam[:, 2]
     edges = [(i, j) for i in range(8) for j in range(i + 1, 8) if np.sum(corners[i] != corners[j]) == 1]
 
-    plt.rcParams["font.family"] = "Noto Sans CJK KR"
+    plt.rcParams["font.family"] = ["Noto Sans CJK KR", "Apple SD Gothic Neo"]
     plt.rcParams["font.size"] = 9
     fig, scene_axes = plt.subplots(1, 2, figsize=(7.2, 2.7), layout="constrained")
     _, cloud_axes = plt.subplots(1, 3, figsize=(9.0, 2.9), layout="constrained")

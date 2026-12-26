@@ -170,18 +170,22 @@ def safe(job):
 
 
 def main():
+    from ia3r.config import default_jobs
+
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--config", type=Path, default=ROOT / "configs" / "harder_scenarios.yaml")
     parser.add_argument("--start", type=int, default=100)
     parser.add_argument("--scenes", type=int, default=20)
-    parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument(
+        "--jobs", type=int, default=default_jobs(4), help="worker processes (default: as many as fit in RAM, at most 4)"
+    )
     parser.add_argument("--output", type=Path, default=ROOT / "outputs" / "harder_scenarios" / "study" / "clear")
     parser.add_argument("--snapshots", action="store_true", help="save a table view before and after each attempt")
     args = parser.parse_args()
     cfg = load_config(args.config)
     args.output.mkdir(parents=True, exist_ok=True)
     sys.path.insert(0, str(ROOT / "src"))
-    from ia3r import graspgenx
+    from ia3r import gpu, graspgenx
 
     g, st = cfg["graspgenx"], cfg["study"]
     shots = str(args.output / "snapshots") if args.snapshots else None
@@ -201,7 +205,7 @@ def main():
     with graspgenx.Server(
         PORT,
         python=g["python"],
-        device="cuda",
+        device=gpu.DEVICE,
         gripper=g["gripper"],
         planner=g["planner"],
         num_grasps=st["candidates"]["num_grasps"],

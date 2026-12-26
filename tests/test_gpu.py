@@ -1,4 +1,5 @@
-"""GPU kernels (ia3r.gpu) against their CPU references. Skipped without torch + CUDA (uv sync --group gpu)."""
+"""GPU kernels (ia3r.gpu) against their CPU references. Skipped without torch (uv sync --group gpu);
+they run on gpu.DEVICE (CUDA, MPS or the CPU)."""
 
 import numpy as np
 import pytest
@@ -8,7 +9,7 @@ from ia3r.decisions import GripperBody, closing_check, grasp_candidates
 from ia3r.frames import View, see_through
 from ia3r.sampling import choose_voxels, count_voxels
 
-pytestmark = pytest.mark.skipif(not gpu.available(), reason="needs torch with CUDA")
+pytestmark = pytest.mark.skipif(gpu.torch is None, reason="needs torch")
 
 PARTS = {
     "palm": ([-0.0375, -0.0424, 0.0025], [0.0375, 0.0424, 0.1033]),
@@ -36,8 +37,9 @@ def scene(seed, n=40000):
 def test_swept_clearance_matches_cpu(seed):
     xyz, poses, _ = scene(seed)
     body = GripperBody(PARTS)
+    atol = 1e-7 if gpu.DEVICE == "mps" else 1e-12  # float32 on MPS
     cpu = np.array([body.swept_clearance(p, xyz, 0.10, 0.05) for p in poses])
-    np.testing.assert_allclose(gpu.swept_clearance(body.parts, poses, xyz, 0.10, 0.05), cpu, rtol=0, atol=1e-12)
+    np.testing.assert_allclose(gpu.swept_clearance(body.parts, poses, xyz, 0.10, 0.05), cpu, rtol=0, atol=atol)
 
 
 @pytest.mark.parametrize("seed,n", [(0, 40000), (1, 3000)])

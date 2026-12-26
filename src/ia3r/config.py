@@ -1,6 +1,7 @@
 """YAML experiment configuration with ``extends`` inheritance and validation."""
 
 import copy
+import os
 from pathlib import Path
 
 import numpy as np
@@ -93,3 +94,9 @@ def load(path, frames_run=None, output=None, manual_box=None):
         config.setdefault("roi", {})["manual_box_m"] = list(manual_box)
     config["config_path"] = str(Path(path).resolve())
     return validate(config)
+
+
+def default_jobs(limit, worker_gb=7):
+    """Simulation worker processes that fit in this machine's RAM (up to ~6.6 GB each), at most ``limit``."""
+    ram_gb = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 1e9
+    return max(1, min(limit, int(ram_gb // worker_gb)))

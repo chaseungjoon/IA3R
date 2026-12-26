@@ -151,7 +151,7 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run --locked python scripts/compare_
 ## MuJoCo simulation
 
 The simulation uses synthetic scenes and the pinned Robotiq 2F-85 model. Install the locked
-MuJoCo and CUDA groups, fetch the model, then run one scene before starting a study.
+MuJoCo and GPU groups, fetch the model, then run one scene before starting a study.
 
 ```bash
 bash scripts/bootstrap.sh --group sim --group gpu
@@ -160,8 +160,9 @@ uv run --locked --group sim --group gpu python scripts/simulate_scenario_a.py \
   --scenes 1 --jobs 1 --gpu-slots 1 --output outputs/scenario_a/sim_smoke
 ```
 
-Rendering uses EGL by default. The GPU group installs PyTorch for CUDA 13 and requires a
-compatible NVIDIA driver for the CUDA kernels. On a machine without CUDA, use only
+Rendering uses EGL by default, and CGL on macOS. The GPU group installs PyTorch for CUDA 13, which
+requires a compatible NVIDIA driver, or on macOS the build that runs on the Apple GPU (MPS). See
+[the macOS notes](../README.md#macos-apple-silicon). On a machine without either GPU, use only
 `--group sim` and pass `--cpu` to the simulation. Stereo depth uses OpenCV SGBM on the CPU
 to preserve parity with DROID.
 
@@ -185,7 +186,7 @@ uv run --locked python scripts/diagnose_scenario_a_abstention.py outputs/scenari
   - Planner (`ia3r.decisions.choose_grasp`): the same for every map and for the true surfaces. Of 525 candidates around the nominal grasp, it keeps those whose straight swept body clears every point by 2 mm and that pass `closing_check`, then maximises min(clearance, 5 mm) with ties going to the candidate nearest the nominal. The body is `Scene.hull_boxes`: exact boxes per 10 mm slice of the open gripper's collision hulls.
   - Every choice (and the unplanned nominal) is executed: success = lifted 10 cm with both pads on the target; clean = also no other contact on the way in and the target not pushed.
   - Outputs are `maps.csv` (scene × depth condition × map/planner), `scenes.csv`, `config.json`, `summary.md` (medians, paired sign tests, per-scene outcomes), `figures/sim_comparison.png` and `candidates/scene_NNN.npz` (every candidate's checks on every map and on the true surfaces).
-  - GPU (`ia3r.gpu`): swept clearance, closing check, voxel budget search, ROI membership and the free-space check run on CUDA when torch is installed (`--cpu` turns this off). `tests/test_gpu.py` checks each kernel against its CPU version. SGBM stays on the CPU, because a CUDA matcher computes different depth. A scene takes about 55 s instead of 263 s. Rerunning the step-6 seed gives the same abstentions, successes, completeness and width errors. Stereo inputs vary by a few points between runs even on the CPU.
+  - GPU (`ia3r.gpu`): swept clearance, closing check, voxel budget search, ROI membership and the free-space check run on CUDA or MPS when torch is installed (`--cpu` turns this off). `tests/test_gpu.py` checks each kernel against its CPU version. SGBM stays on the CPU, because a CUDA matcher computes different depth. A scene takes about 55 s instead of 263 s. Rerunning the step-6 seed gives the same abstentions, successes, completeness and width errors. Stereo inputs vary by a few points between runs even on the CPU.
   - Memory: each worker holds about 4–5 GB of RAM and one CUDA context. Workers take turns on the GPU through `--gpu-slots` (default 3; use 1 with 8 workers on a 12 GB card). On a 60 GB machine use at most 8 workers, and cap the run, e.g. `systemd-run --user -p MemoryMax=44G -p MemorySwapMax=0 …`, so that a run over budget is killed instead of the desktop session.
 - **Abstention diagnosis (PLAN.md §8.3 step 7).** `scripts/diagnose_scenario_a_abstention.py <sim output>` reads the candidate dumps. For every map it counts how often each check (clearance ≥ 2 mm, ≥ 5 points between the fingers, pad contact, one cluster) rejects candidates that are feasible on the true surfaces. For every abstention it also reports which single check, if dropped, would leave a feasible candidate. Two fixes came out of the seed-0 diagnosis and were fixed before the seed-1 run:
   - `camera.depth_offsamples: 0`: ideal depth is rendered with one sample per pixel. MuJoCo's default 4× multisampled depth put silhouette pixels in front of every surface, and one such point blocked all truth-feasible candidates of a scene. RGB and the stereo pair stay multisampled.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # GraspGenX (NVlabs, CVPR 2026) for grasp candidates on object point clouds.
 #
-#   bash scripts/setup_graspgenx.sh          # CPU build of PyTorch
+#   bash scripts/setup_graspgenx.sh          # CPU build of PyTorch (on macOS it includes MPS, Apple's GPU backend)
 #   bash scripts/setup_graspgenx.sh --cuda   # CUDA 13.0 build (RTX 50xx needs CUDA ≥ 12.8); harder_study.py uses it
 #
 # Clones the pinned commit into external/GraspGenX, makes its own Python 3.12 environment there (GraspGenX pins

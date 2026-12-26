@@ -94,7 +94,7 @@ def draw(episode_id, output, frame=0.5, pad=40, dot=0.5):
     grasp = roi.poses[0]
     centre, half = (roi.lo + roi.hi) / 2, (roi.hi - roi.lo) / 2
     margin = 0.015
-    plt.rcParams["font.family"] = "Noto Sans CJK KR"
+    plt.rcParams["font.family"] = ["Noto Sans CJK KR", "Apple SD Gothic Neo"]
     plt.rcParams["font.size"] = 9
     fig, axes = plt.subplots(1, 4, figsize=(12.4, 3.4), layout="constrained", width_ratios=[1.45, 1, 1, 1])
     ax = axes[0]

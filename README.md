@@ -39,6 +39,19 @@ The comparison writes `results.md`, per-frame metrics, point clouds and a compar
 under `outputs/ia3r/clvr/compare`. If setup prints a suffixed frames directory on a rerun,
 pass its path to `ia3r compare --frames-run`.
 
+### macOS (Apple silicon)
+
+The same commands work on a Mac. Rendering uses CGL instead of EGL, and the simulation kernels and GraspGenX run on the
+Apple GPU (MPS) instead of CUDA.
+
+- MPS has no float64, so clearances are computed in float32. On one Scenario A scene every result matched the CPU to
+  2e-5 mm, in 100 s instead of 417 s (Apple M6).
+- Simulation workers use up to about 6.6 GB each. `--jobs` defaults to what fits in RAM (3 on a 24 GB Mac), so leave it
+  out of the commands below.
+- GraspGenX samples with the device's own random stream, so its candidates differ from a CUDA run with the same seed.
+- The optical calibration check has a small macOS allowance (3.25 instead of 3.0 px at the 75th percentile). The CLVR
+  episode needs it (3.10 px); the log warns whenever it is used.
+
 ## Data and assets
 
 | Workflow | Setup command | Local destination |
@@ -49,9 +62,9 @@ pass its path to `ia3r compare --frames-run`.
 | MuJoCo simulation | `bash scripts/setup_assets.sh menagerie` | `data/sim/menagerie/` |
 | Baseline source references | `bash scripts/setup_assets.sh baseline-references` | `baseline/external/` |
 | YCB objects for the harder scenarios | `bash scripts/setup_assets.sh ycb` | `data/sim/ycb/` (0.85 GiB), `data/sim/ycb_mj/` |
-| GraspGenX (CUDA) with checkpoints | `bash scripts/setup_assets.sh graspgenx` | `external/GraspGenX/` (own venv, ~6 GiB incl. checkpoints and CUDA PyTorch) |
+| GraspGenX (CUDA, or MPS on macOS) with checkpoints | `bash scripts/setup_assets.sh graspgenx` | `external/GraspGenX/` (own venv, ~6 GiB incl. checkpoints and CUDA PyTorch) |
 
-The harder-scenario study renders with EGL and runs GraspGenX (one server process) and the clearance, free-space and
+The harder-scenario study renders with EGL (CGL on macOS) and runs GraspGenX (one server process) and the clearance, free-space and
 voxel-budget checks on the GPU; SGBM stays on the CPU:
 `uv run --group sim --group gpu python scripts/harder_study.py --start 100 --scenes 100 --jobs 4` (≈10 s per scene on an
 RTX 5070 with 4 workers; `--dynamic`, `--pick-place` for the modifiers). The rule-R2 threshold is calibrated on separate
@@ -60,7 +73,7 @@ candidates), `harder_study.py --deep` (insertion depth the map allows), `--roi-v
 shifted control and a 2 mm reference), `--num-grasps 4000 --keep -1` (every
 candidate in the approach cone) and `scripts/clear_table.py` (clear a clutter scene object by object). The 12/22 meeting
 figures and numbers are rebuilt by the scripts in docs/meeting/1222 (`roi_numbers.py`, `roi_variants_fig.py`,
-`film_fig.py`, `scenes_fig.py`). For a CPU-only machine set `render: {gl: osmesa}`
+`film_fig.py`, `scenes_fig.py`). For a CPU-only Linux machine set `render: {gl: osmesa}`
 in configs/harder_scenarios.yaml and use `scripts/scenario_smoke.py` (GraspGenX with `--device cpu`).
 
 Git ignores downloaded inputs, caches and generated runs. The [experiment guide](docs/EXPERIMENTS.md)
@@ -81,5 +94,5 @@ uv run --locked ruff check
 uv run --locked pytest -q
 ```
 
-CI runs both checks on pushes and pull requests. Run the [CUDA parity tests](tests/test_gpu.py)
-with `uv run --locked --group gpu pytest -q tests/test_gpu.py` on a CUDA-enabled machine.
+CI runs both checks on pushes and pull requests. Run the [GPU parity tests](tests/test_gpu.py)
+with `uv run --locked --group gpu pytest -q tests/test_gpu.py` on a machine with CUDA or an Apple GPU.

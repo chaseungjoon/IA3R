@@ -12,9 +12,9 @@ Usage: bash scripts/setup_assets.sh <asset>
   ycb                  Download the YCB meshes into data/sim/ycb (~0.85 GiB) and convert them to
                        MuJoCo assets in data/sim/ycb_mj (CoACD, CPU, ~15 min with 6 workers).
   graspgenx            GraspGenX (pinned) with CUDA PyTorch and its checkpoints in external/GraspGenX
-                       (setup_graspgenx.sh without --cuda for a CPU-only machine).
+                       (PyTorch with MPS on macOS; setup_graspgenx.sh without --cuda for a CPU-only machine).
 
-Requires Git and GNU mv. Existing checkouts are kept at their current revisions.
+Requires Git. Existing checkouts are kept at their current revisions.
 EOF
 }
 
@@ -53,7 +53,7 @@ checkout() (
         echo "Missing Robotiq model in $origin at $revision" >&2
         exit 1
     fi
-    mv -T -- "$temp" "$destination"
+    mv -- "$temp" "$destination"  # destination does not exist (checked above)
     echo "Installed $destination at $revision"
 )
 
@@ -91,6 +91,10 @@ case "$1" in
         uv run --locked --group sim python scripts/prepare_ycb_assets.py --jobs 6
         ;;
     graspgenx)
-        bash scripts/setup_graspgenx.sh --cuda
+        if [[ $(uname) == Darwin ]]; then
+            bash scripts/setup_graspgenx.sh
+        else
+            bash scripts/setup_graspgenx.sh --cuda
+        fi
         ;;
 esac

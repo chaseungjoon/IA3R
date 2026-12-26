@@ -1,10 +1,10 @@
-"""GraspGenX grasp candidates for segmented object point clouds, on CUDA or the CPU (no TensorRT).
+"""GraspGenX grasp candidates for segmented object point clouds, on CUDA, Apple MPS or the CPU (no TensorRT).
 
 GraspGenX (NVlabs, CVPR 2026) pins numpy 1.26 and so lives in its own environment under external/GraspGenX
 (scripts/setup_graspgenx.sh). Run this file with that environment's Python; the IA3R side only exchanges .npz bytes
 (the .npy format reads the same under numpy 1 and 2, pickles do not):
 
-    external/GraspGenX/.venv/bin/python -I scripts/graspgenx_infer.py IN.npz OUT.npz [--device cuda]
+    external/GraspGenX/.venv/bin/python -I scripts/graspgenx_infer.py IN.npz OUT.npz [--device cuda|mps]
     external/GraspGenX/.venv/bin/python -I scripts/graspgenx_infer.py --serve 47001 --device cuda
 
 IN.npz   one array per object, ``<name>`` = (N, 3) float points in any metric frame (e.g. the robot base); in server
@@ -18,7 +18,7 @@ OUT.npz  per object: ``<name>/grasps`` (K, 4, 4) gripper base-link poses in the 
 the environment variable IA3R_GRASPGENX_KEY), one at a time; ia3r.graspgenx.Client talks to it, so many simulation
 workers share one model on the GPU.
 
-On the CPU, the released code's hard-coded ``.cuda()`` calls (model load, input tensors) are made no-ops: every
+On the CPU and MPS, the released code's hard-coded ``.cuda()`` calls (model load, input tensors) are redirected: every
 model op is device-agnostic and the PTv3 encoder in this release is plain PyTorch (no spconv or flash-attention).
 """
 
@@ -116,6 +116,8 @@ def serve(sampler, args):
                     out = {"_error": np.array(repr(exc))}
                 if torch.cuda.is_available():
                     torch.cuda.empty_cache()  # share the card with the simulation workers
+                elif args.device == "mps":
+                    torch.mps.empty_cache()
                 buffer = io.BytesIO()
                 np.savez(buffer, **out)
                 conn.send_bytes(buffer.getvalue())
@@ -126,7 +128,7 @@ def main():
     parser.add_argument("input", type=Path, nargs="?")
     parser.add_argument("output", type=Path, nargs="?")
     parser.add_argument("--serve", type=int, help="serve requests on this localhost port instead of files")
-    parser.add_argument("--device", default="cpu", choices=["cpu", "cuda"])
+    parser.add_argument("--device", default="cpu", choices=["cpu", "cuda", "mps"])
     parser.add_argument("--gripper", default="robotiq_2f_85")
     parser.add_argument("--planner", default="graspmoe", choices=["graspmoe", "diffusion"])
     parser.add_argument("--num-grasps", type=int, default=200, help="diffusion samples per pass")
@@ -137,9 +139,14 @@ def main():
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--threads", type=int, default=8, help="torch intra-op threads")
     args = parser.parse_args()
-    if args.device == "cpu":
-        torch.Tensor.cuda = lambda self, *a, **k: self
-        torch.nn.Module.cuda = lambda self, *a, **k: self
+    if args.device == "mps" and not torch.backends.mps.is_available():
+        sys.exit("--device mps: this environment's torch has no MPS")
+    if args.device in ("cpu", "mps"):
+        # MPS has no float64: convert before the transfer
+        torch.Tensor.cuda = lambda self, *a, **k: (self.float() if self.dtype == torch.float64 else self).to(
+            args.device
+        )
+        torch.nn.Module.cuda = lambda self, *a, **k: self.to(args.device)
         os.environ.setdefault("GRASPGENX_GPU_OBB", "0")
     elif not torch.cuda.is_available():
         sys.exit("--device cuda: this environment's torch has no CUDA (scripts/setup_graspgenx.sh --cuda)")
